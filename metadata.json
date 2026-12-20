@@ -1,0 +1,6 @@
+{
+  "name": "VM Doc Scanner",
+  "description": "HD document scanner with auto crop, filters, editing tools, blank page composer, passport photo sheets, and batch scanning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
