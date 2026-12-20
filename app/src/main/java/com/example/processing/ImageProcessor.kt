@@ -441,11 +441,20 @@ object ImageProcessor {
             val hsv = m(); org.opencv.imgproc.Imgproc.cvtColor(rgb, hsv, org.opencv.imgproc.Imgproc.COLOR_RGB2HSV)
             val sat = m(); org.opencv.core.Core.extractChannel(hsv, sat, 1)
             org.opencv.imgproc.Imgproc.GaussianBlur(sat, sat, org.opencv.core.Size(5.0, 5.0), 0.0)
-            val e1 = m(); org.opencv.imgproc.Imgproc.Canny(gray, e1, 40.0, 120.0)
-            val e2 = m(); org.opencv.imgproc.Imgproc.Canny(sat, e2, 40.0, 120.0)
+            // Adaptive Canny thresholds based on frame brightness/saturation so dim rooms
+            // and white-on-light-desk pages keep clean edges without hardcoded cutoffs.
+            val meanGray = org.opencv.core.Core.mean(gray).`val`[0]
+            val lowGray = (meanGray * 0.45).coerceIn(20.0, 75.0)
+            val highGray = (meanGray * 1.15).coerceIn(60.0, 180.0)
+            val meanSat = org.opencv.core.Core.mean(sat).`val`[0]
+            val lowSat = (meanSat * 0.55).coerceIn(20.0, 60.0)
+            val highSat = (meanSat * 1.35).coerceIn(60.0, 150.0)
+            val e1 = m(); org.opencv.imgproc.Imgproc.Canny(gray, e1, lowGray, highGray)
+            val e2 = m(); org.opencv.imgproc.Imgproc.Canny(sat, e2, lowSat, highSat)
             val edges = m(); org.opencv.core.Core.bitwise_or(e1, e2, edges)
             val k = org.opencv.imgproc.Imgproc.getStructuringElement(org.opencv.imgproc.Imgproc.MORPH_RECT, org.opencv.core.Size(3.0, 3.0))
             mats.add(k)
+            org.opencv.imgproc.Imgproc.morphologyEx(edges, edges, org.opencv.imgproc.Imgproc.MORPH_CLOSE, k)
             org.opencv.imgproc.Imgproc.dilate(edges, edges, k)
             val contours = ArrayList<org.opencv.core.MatOfPoint>()
             val hier = m()

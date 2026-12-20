@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.docscanner.hdqptz"
     minSdk = 24
     targetSdk = 34
-    versionCode = 61
-    versionName = "4.10.2"
+    versionCode = 62
+    versionName = "4.10.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     // OpenCV native code only for real phones (keeps the APK smaller)

@@ -362,8 +362,16 @@ fun CameraPreview(
                                         misses[0] = 0
                                         lastSeen = now
                                         val prev = previous
-                                        val smooth = if (prev != null && cornerDistance(prev, found) < 0.18f) {
-                                            blendCorners(prev, found, 0.65f)
+                                        // Deadband + adaptive EMA smoothing: locks steady on micro-jitter,
+                                        // glides smoothly while aligning, and tracks responsively when panning.
+                                        val smooth = if (prev != null) {
+                                            val dist = cornerDistance(prev, found)
+                                            when {
+                                                dist < 0.008f -> prev
+                                                dist < 0.06f -> blendCorners(prev, found, 0.22f)
+                                                dist < 0.20f -> blendCorners(prev, found, 0.42f)
+                                                else -> found
+                                            }
                                         } else found
                                         previous = smooth
                                         // Auto capture = page held still (~1 s) + sharp text + enough light + focus confirmed
