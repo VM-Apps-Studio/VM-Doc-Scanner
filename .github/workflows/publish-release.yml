@@ -28,7 +28,7 @@ jobs:
 
       - name: Checkout source repository
         if: steps.check-token.outputs.enabled == 'true'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Extract app version
         if: steps.check-token.outputs.enabled == 'true'
