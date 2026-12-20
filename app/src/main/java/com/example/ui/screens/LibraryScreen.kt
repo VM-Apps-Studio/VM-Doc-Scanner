@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.io.File
 import com.example.ui.theme.VmGlass
+import androidx.compose.material3.HorizontalDivider
 
 /** What a confirmation dialog is about to delete. */
 private sealed class PendingDelete {
@@ -264,36 +265,7 @@ fun LibraryScreen(
                             showSearch = !showSearch
                             if (!showSearch) viewModel.searchQuery.value = ""
                         }) { Icon(Icons.Default.Search, contentDescription = I18n.get("search_hint", lang)) }
-                        IconButton(
-                            onClick = {
-                                askName(I18n.get("create_folder", lang), "") { name ->
-                                    coroutineScope.launch { viewModel.repository.createFolder(name) }
-                                }
-                            },
-                            modifier = Modifier.testTag("new_folder_btn")
-                        ) { Icon(Icons.Default.CreateNewFolder, contentDescription = I18n.get("create_folder", lang)) }
-                        Box {
-                            IconButton(onClick = { sortMenuOpen = true }) { Icon(Icons.Default.Sort, contentDescription = I18n.get("sort", lang)) }
-                            TonalDropdownMenu(
-                                expanded = sortMenuOpen,
-                                onDismissRequest = { sortMenuOpen = false },
-                                alignEnd = true,
-                                width = 228.dp
-                            ) {
-                                listOf(
-                                    Triple(SortOption.DATE, I18n.get("sort_date", lang), Icons.Default.Schedule),
-                                    Triple(SortOption.NAME, I18n.get("sort_name", lang), Icons.Default.SortByAlpha),
-                                    Triple(SortOption.SIZE, I18n.get("sort_pages", lang), Icons.Default.Description)
-                                ).forEach { (opt, label, ic) ->
-                                    TonalDropdownMenuItem(
-                                        text = label,
-                                        icon = ic,
-                                        selected = sortOption == opt,
-                                        onClick = { viewModel.sortOption.value = opt; sortMenuOpen = false }
-                                    )
-                                }
-                            }
-                        }
+
                         IconButton(onClick = { viewModel.setLibraryGridView(!isGrid) }, modifier = Modifier.testTag("view_toggle_btn")) {
                             Icon(
                                 if (isGrid) Icons.Default.ViewList else Icons.Default.GridView,
@@ -308,6 +280,19 @@ fun LibraryScreen(
                                 alignEnd = true,
                                 width = 236.dp
                             ) {
+                                listOf(
+                                    Triple(SortOption.DATE, I18n.get("sort_date", lang), Icons.Default.Schedule),
+                                    Triple(SortOption.NAME, I18n.get("sort_name", lang), Icons.Default.SortByAlpha),
+                                    Triple(SortOption.SIZE, I18n.get("sort_pages", lang), Icons.Default.Description)
+                                ).forEach { (opt, label, ic) ->
+                                    TonalDropdownMenuItem(
+                                        text = label,
+                                        icon = ic,
+                                        selected = sortOption == opt,
+                                        onClick = { viewModel.sortOption.value = opt; overflowOpen = false }
+                                    )
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                 TonalDropdownMenuItem(
                                     text = I18n.get("select_docs", lang),
                                     icon = Icons.Default.CheckCircleOutline,
@@ -415,7 +400,7 @@ fun LibraryScreen(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = if (isGrid) GridCells.Adaptive(minSize = 108.dp) else GridCells.Fixed(1),
+                    columns = if (isGrid) GridCells.Adaptive(minSize = 156.dp) else GridCells.Fixed(1),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -798,18 +783,28 @@ private fun DocTile(
                     }
                     SelectMark(Modifier.align(Alignment.TopEnd).padding(4.dp))
                 }
-                Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+                Column(
+                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         doc.name,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val meta = if (pageCount > 0) {
+                        "${I18n.get("pages_count", lang, pageCount)} • ${I18n.formatDate(doc.updatedAt, lang)}"
+                    } else {
+                        I18n.formatDate(doc.updatedAt, lang)
+                    }
                     Text(
-                        I18n.formatDate(doc.updatedAt, lang),
+                        meta,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

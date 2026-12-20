@@ -47,6 +47,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.example.ui.theme.AppAccent
+import com.example.ui.theme.VmGlass
 
 /**
  * Bounded AutoFitText (UI Engine v2.0).
@@ -433,7 +434,8 @@ fun TonalDropdownMenu(
                 .heightIn(max = 420.dp)
                 .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f)),
             shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            border = VmGlass.borderStroke(MaterialTheme.colorScheme),
             tonalElevation = 0.dp
         ) {
             Column(
