@@ -65,10 +65,7 @@ fun HomeScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                }
             )
         }
     ) { padding ->
