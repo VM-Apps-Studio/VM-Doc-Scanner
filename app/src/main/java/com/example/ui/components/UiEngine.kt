@@ -62,9 +62,10 @@ fun AutoFitText(
     style: TextStyle = LocalTextStyle.current,
     fontWeight: FontWeight? = null,
     textAlign: TextAlign? = null,
-    minScale: Float = 0.86f
+    minScale: Float = 0.82f
 ) {
     val baseSize = if (style.fontSize.isSpecified) style.fontSize else 14.sp
+    val baseLineHeight = if (style.lineHeight.isSpecified) style.lineHeight else (baseSize * 1.25f)
     var currentScale by remember(text, baseSize, minScale) { mutableFloatStateOf(1f) }
     var readyToDraw by remember(text, baseSize, minScale) { mutableStateOf(true) }
 
@@ -74,6 +75,7 @@ fun AutoFitText(
         color = color.copy(alpha = if (readyToDraw) color.alpha else 0f),
         style = style.copy(
             fontSize = baseSize * currentScale,
+            lineHeight = baseLineHeight * currentScale,
             fontWeight = fontWeight ?: style.fontWeight
         ),
         textAlign = textAlign,
@@ -323,13 +325,20 @@ fun <T> SegmentedControl(
     ) {
         items.forEach { (value, label) ->
             val isActive = value == selected
+            val activeBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
+            val activeBorder = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
             val pillBg by animateColorAsState(
-                targetValue = if (isActive) MaterialTheme.colorScheme.surface else Color.Transparent,
+                targetValue = if (isActive) activeBg else Color.Transparent,
                 animationSpec = tween(160),
                 label = "seg_bg"
             )
+            val borderColor by animateColorAsState(
+                targetValue = if (isActive) activeBorder else Color.Transparent,
+                animationSpec = tween(160),
+                label = "seg_border"
+            )
             val contentColor by animateColorAsState(
-                targetValue = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                targetValue = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 animationSpec = tween(160),
                 label = "seg_fg"
             )
@@ -339,6 +348,7 @@ fun <T> SegmentedControl(
                     .height(38.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(pillBg)
+                    .border(0.9.dp, borderColor, RoundedCornerShape(10.dp))
                     .clickable { onSelect(value) }
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
@@ -704,6 +714,11 @@ fun TonalSelectionRow(
                 .background(
                     if (selected) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+                .border(
+                    width = if (selected) 0.dp else 1.4.dp,
+                    color = if (selected) Color.Transparent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                    shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
         ) {

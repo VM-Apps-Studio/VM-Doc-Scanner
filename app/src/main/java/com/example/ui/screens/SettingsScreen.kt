@@ -43,6 +43,7 @@ import com.example.ui.theme.AppAccent
 import com.example.ui.viewmodel.ScannerViewModel
 import com.example.ui.viewmodel.ThemeMode
 import kotlinx.coroutines.launch
+import com.example.ui.theme.VmGlass
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -437,9 +438,9 @@ fun SettingsScreen(
 
     if (showRenameAlbumDialog) {
         AlertDialog(
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showRenameAlbumDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
             title = { Text(I18n.get("rename_album", lang)) },
             text = {
                 SoftRenameTextField(
@@ -467,9 +468,9 @@ fun SettingsScreen(
 
     if (showEraseConfirmDialog) {
         AlertDialog(
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showEraseConfirmDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
             title = { Text(I18n.get("confirm_erase_title", lang)) },
             text = { Text(I18n.get("confirm_erase_desc", lang)) },
             confirmButton = {

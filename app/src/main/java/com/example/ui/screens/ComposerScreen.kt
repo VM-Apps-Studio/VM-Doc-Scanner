@@ -62,6 +62,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import com.example.ui.theme.VmGlass
 
 private val HandleBlue = Color(0xFF2563EB)
 private val HandleRed = Color(0xFFDC2626)
@@ -715,8 +716,8 @@ fun ComposerScreen(
     if (showLayoutMenu) {
         val existingPaths = objects.mapNotNull { it.imagePath }
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showLayoutMenu = false },
             title = { Text(I18n.get("ready_layouts", lang)) },
             text = {
@@ -772,8 +773,8 @@ fun ComposerScreen(
     // Add Text Dialog
     if (showAddTextDialog) {
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showAddTextDialog = false },
             title = { Text(I18n.get("add_textbox", lang)) },
             text = {
@@ -826,8 +827,8 @@ fun ComposerScreen(
     // Edit Text Dialog
     if (showEditTextDialog && activeObject != null && activeObject.type == ObjectType.TEXT) {
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showEditTextDialog = false },
             title = { Text(I18n.get("edit", lang)) },
             text = {
@@ -855,8 +856,8 @@ fun ComposerScreen(
     // Page Config Dialog
     if (showPageConfigDialog) {
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showPageConfigDialog = false },
             title = { Text(I18n.get("page_size", lang)) },
             text = {

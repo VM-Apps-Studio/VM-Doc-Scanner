@@ -36,6 +36,10 @@ import com.example.ui.viewmodel.ScannerViewModel
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
+import com.example.ui.components.AutoFitText
+import com.example.ui.theme.VmGlass
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -217,28 +221,38 @@ fun ExportScreen(
                     FilledTonalButton(
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             contentColor = MaterialTheme.colorScheme.onSurface
                         ),
+                        border = VmGlass.borderStroke(MaterialTheme.colorScheme),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         onClick = { executeExport(isShare = false) },
                         enabled = !isExporting && activeCount > 0,
-                        modifier = Modifier.weight(1f).testTag("save_to_device_btn")
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp).testTag("save_to_device_btn")
                     ) {
                         // PDF is a document: it goes to Documents/<album> (or the chosen folder), never the gallery
                         val isPdf = format == ExportFormat.PDF
-                        Icon(if (isPdf) Icons.Default.Folder else Icons.Default.Collections, contentDescription = null)
+                        Icon(if (isPdf) Icons.Default.Folder else Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(I18n.get(if (isPdf) "save_to_files" else "save_to_gallery", lang), style = MaterialTheme.typography.bodySmall)
+                        AutoFitText(
+                            text = I18n.get(if (isPdf) "save_to_files" else "save_to_gallery", lang),
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
 
                     Button(
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         onClick = { executeExport(isShare = true) },
                         enabled = !isExporting && activeCount > 0,
-                        modifier = Modifier.weight(1f).testTag("share_with_apps_btn")
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp).testTag("share_with_apps_btn")
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = null)
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(I18n.get("share_action", lang), style = MaterialTheme.typography.bodySmall)
+                        AutoFitText(
+                            text = I18n.get("share_action", lang),
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
                 }
             }

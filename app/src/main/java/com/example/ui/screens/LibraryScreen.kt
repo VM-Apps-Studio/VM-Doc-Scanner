@@ -45,6 +45,7 @@ import com.example.ui.viewmodel.SortOption
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.io.File
+import com.example.ui.theme.VmGlass
 
 /** What a confirmation dialog is about to delete. */
 private sealed class PendingDelete {
@@ -465,8 +466,8 @@ fun LibraryScreen(
 
     nameDialogTitle?.let { title ->
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { nameDialogTitle = null },
             title = { Text(title) },
             text = {
@@ -490,8 +491,8 @@ fun LibraryScreen(
 
     folderOptions?.let { f ->
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { folderOptions = null },
             icon = { Icon(Icons.Default.Folder, null, tint = AmberFolderTint) },
             title = { Text(f.name) },
@@ -523,8 +524,8 @@ fun LibraryScreen(
 
     tagOptions?.let { t ->
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { tagOptions = null },
             icon = { Icon(Icons.Default.Label, null) },
             title = { Text("#${t.name}") },
@@ -557,8 +558,8 @@ fun LibraryScreen(
             is PendingDelete.Docs -> I18n.get("delete_doc", lang) to I18n.get("delete_docs_msg", lang, pd.docs.size)
         }
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { pendingDelete = null },
             icon = { Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(title) },
@@ -592,8 +593,8 @@ fun LibraryScreen(
 
     if (showMoveDialog) {
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showMoveDialog = false },
             title = { Text(I18n.get("move_to_folder", lang)) },
             text = {
@@ -636,8 +637,8 @@ fun LibraryScreen(
 
     if (showTagAssignDialog) {
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(22.dp),
+            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showTagAssignDialog = false },
             title = { Text(I18n.get("add_tag_to_selected", lang)) },
             text = {
@@ -771,7 +772,7 @@ private fun DocTile(
     if (isGrid) {
         Card(
             shape = shape,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -816,7 +817,7 @@ private fun DocTile(
     } else {
         Card(
             shape = shape,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier
                 .fillMaxWidth()
