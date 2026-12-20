@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       RELEASES_REPO: VM-Apps-Studio/vm-app-releases
-      APP_KEY: vm-doc-scanner
+      APP_KEY: VM-Doc-Scanner
       GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
 
     steps:

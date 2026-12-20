@@ -44,6 +44,8 @@ import com.example.ui.viewmodel.ScannerViewModel
 import com.example.ui.viewmodel.ThemeMode
 import kotlinx.coroutines.launch
 import com.example.ui.theme.VmGlass
+import com.example.ui.components.AppUpdateDialog
+import androidx.compose.material.icons.rounded.SystemUpdate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,6 +68,7 @@ fun SettingsScreen(
     val isHindi = lang == Language.HINDI
 
     var showEraseConfirmDialog by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
 
     // Where exported files are saved
     var saveLocationText by remember { mutableStateOf(GallerySaver.describeLocation(context)) }
@@ -421,6 +424,16 @@ fun SettingsScreen(
                     )
                 }
 
+                // Check for Updates (manual user-initiated only)
+                TonalActionButton(
+                    text = I18n.get("check_for_updates", lang),
+                    onClick = { showUpdateDialog = true },
+                    icon = Icons.Rounded.SystemUpdate,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 // Erase All Data (borderless tonal destructive action)
                 TonalActionButton(
                     text = I18n.get("erase_all_data", lang),
@@ -463,6 +476,13 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showRenameAlbumDialog = false }) { Text(I18n.get("cancel", lang)) }
             }
+        )
+    }
+
+    if (showUpdateDialog) {
+        AppUpdateDialog(
+            lang = lang,
+            onDismiss = { showUpdateDialog = false }
         )
     }
 
