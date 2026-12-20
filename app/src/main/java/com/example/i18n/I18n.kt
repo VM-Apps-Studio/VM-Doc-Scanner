@@ -306,7 +306,7 @@ object I18n {
         "confirm_erase_title" to "Erase All Scans & Data?",
         "confirm_erase_desc" to "This will permanently delete all scanned documents, folders, tags, and settings from this device. This cannot be undone.",
         "confirm_erase_btn" to "Yes, Erase Everything",
-        "privacy_notice" to "Privacy Notice: All scans and images stay 100% on this device. No data is ever uploaded to any server or cloud.",
+        "privacy_notice" to "100% Offline: All scans stay private on this device — nothing is ever uploaded.",
 
         // Print View
         "print_title" to "Print Document",
@@ -579,7 +579,7 @@ object I18n {
         "confirm_erase_title" to "सभी Scans & Data मिटाएं?",
         "confirm_erase_desc" to "यह इस डिवाइस से सभी scanned documents, folders, tags और settings को हमेशा के लिए हटा देगा। इसे वापस नहीं लाया जा सकता।",
         "confirm_erase_btn" to "हाँ, सब कुछ मिटाएं",
-        "privacy_notice" to "Privacy Notice: सभी scans और तस्वीरें 100% केवल इस डिवाइस पर सुरक्षित रहती हैं। कोई भी डेटा किसी सर्वर या क्लाउड पर अपलोड नहीं होता।",
+        "privacy_notice" to "100% ऑफ़लाइन: सभी स्कैन केवल इसी फोन पर सुरक्षित रहते हैं।",
 
         // Print View
         "print_title" to "Document Print",
@@ -616,7 +616,7 @@ object I18n {
         "enter_text_here" to "Enter text here...",
         "check_edges" to "Check edges",
         "snap_standard" to "Snap to standard paper size",
-        "snap_standard_desc" to "A page within 3% of A4, Letter, Legal or ID card gets that exact shape. Turn off to keep the measured ratio.",
+        "snap_standard_desc" to "Auto-aligns pages near A4, Letter, Legal, or ID size.",
         "hold_steady" to "Hold steady",
         "find_page" to "Show the whole page",
         "edges_not_found" to "Page edges not found clearly - please check the corners",
@@ -632,7 +632,7 @@ object I18n {
         "phone_camera_short" to "Phone cam",
         "about_title" to "About",
         "app_version" to "Version",
-        "about_desc" to "Scan documents in HD, clean them with filters, make PDFs, ID-card and passport photo sheets. Everything stays on your phone.",
+        "about_desc" to "HD document scanner with filters, PDF export, ID card & passport photo sheets.",
         "deselect_all" to "Deselect all",
         "tap_add_pages" to "Tap to add new pages",
         "saved_n_to_gallery" to "%d pages saved to Gallery",
@@ -705,7 +705,7 @@ object I18n {
         "enter_text_here" to "यहाँ text लिखें...",
         "check_edges" to "किनारे जाँचें",
         "snap_standard" to "Standard कागज़ size पर snap करें",
-        "snap_standard_desc" to "A4, Letter, Legal या ID card से 3% के भीतर का page उसी माप पर set होगा। बंद करें तो नापा गया ratio रहेगा।",
+        "snap_standard_desc" to "A4, Letter, Legal या ID के पास के पेज खुद सेट होते हैं।",
         "hold_steady" to "स्थिर रखें",
         "find_page" to "पूरा page frame में लाएँ",
         "edges_not_found" to "पेज के किनारे साफ़ नहीं मिले, corners जाँच लें",
@@ -721,7 +721,7 @@ object I18n {
         "phone_camera_short" to "Phone camera",
         "about_title" to "App के बारे में",
         "app_version" to "Version",
-        "about_desc" to "Documents को HD में scan करें, filter से साफ़ करें, PDF, ID card और passport photo sheet बनाएं। सब कुछ आपके phone में ही रहता है।",
+        "about_desc" to "फ़िल्टर, PDF एक्सपोर्ट, ID कार्ड और पासपोर्ट शीट वाला HD डॉक्यूमेंट स्कैनर।",
         "deselect_all" to "सभी हटाएं",
         "tap_add_pages" to "नए pages जोड़ने के लिए tap करें",
         "saved_n_to_gallery" to "%d pages Gallery में save हुए",

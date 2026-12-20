@@ -60,6 +60,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val lang by viewModel.language.collectAsState()
+    val storageInfo by viewModel.storageInfo.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
     val accent by viewModel.accent.collectAsState()
     val amoledBlack by viewModel.amoledBlack.collectAsState()
@@ -110,14 +111,7 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold
                     )
                 },
-                navigationIcon = {
-                    IconButton(onClick = { viewModel.navigateBack() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = I18n.get("back", lang)
-                        )
-                    }
-                }
+
             )
         }
     ) { padding ->
@@ -272,8 +266,8 @@ fun SettingsScreen(
                         TonalActionButton(
                             text = I18n.get("change_folder", lang),
                             onClick = { folderPicker.launch(null) },
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.weight(1f).testTag("change_save_folder_btn")
                         )
                         if (hasCustomFolder) {
@@ -339,6 +333,16 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${storageInfo.percent}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
@@ -434,13 +438,15 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Erase All Data (borderless tonal destructive action)
+                Spacer(Modifier.height(6.dp))
+
+                // Erase All Data (soft tinted destructive action separated cleanly below Updates)
                 TonalActionButton(
                     text = I18n.get("erase_all_data", lang),
                     onClick = { showEraseConfirmDialog = true },
                     icon = Icons.Rounded.DeleteForever,
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                    contentColor = MaterialTheme.colorScheme.error,
                     modifier = Modifier.fillMaxWidth().testTag("erase_all_data_btn")
                 )
             }
