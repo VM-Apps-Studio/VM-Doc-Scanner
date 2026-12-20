@@ -30,6 +30,7 @@ import com.example.data.update.AppUpdateChecker
 import com.example.data.update.AppUpdateInfo
 import com.example.data.update.UpdateCheckResult
 import com.example.i18n.I18n
+import com.example.i18n.Language
 import com.example.ui.theme.VmGlass
 import kotlinx.coroutines.launch
 import java.io.File
@@ -44,7 +45,7 @@ private sealed interface UpdateDialogState {
 
 @Composable
 fun AppUpdateDialog(
-    lang: String,
+    lang: Language,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
