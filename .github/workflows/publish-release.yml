@@ -1,0 +1,108 @@
+name: Publish Release to App Releases
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'app/build.gradle.kts'
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      RELEASES_REPO: VM-Apps-Studio/vm-app-releases
+      APP_KEY: vm-doc-scanner
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+
+    steps:
+      - name: Check if RELEASES_TOKEN is configured
+        id: check-token
+        run: |
+          if [ -n "$GH_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "RELEASES_TOKEN secret not set yet — skipping public release publish."
+          fi
+
+      - name: Checkout source repository
+        if: steps.check-token.outputs.enabled == 'true'
+        uses: actions/checkout@v6
+
+      - name: Extract app version
+        if: steps.check-token.outputs.enabled == 'true'
+        id: ver
+        run: |
+          CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts | head -n1)
+          NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=${APP_KEY}-v${NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk=${APP_KEY}-v${NAME}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        if: steps.check-token.outputs.enabled == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Read Gradle version
+        if: steps.check-token.outputs.enabled == 'true'
+        id: gradle-ver
+        run: echo "version=$(grep -oP 'gradle-\K[0-9]+\.[0-9]+(\.[0-9]+)?' gradle/wrapper/gradle-wrapper.properties)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Gradle
+        if: steps.check-token.outputs.enabled == 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: ${{ steps.gradle-ver.outputs.version }}
+
+      - name: Build APK
+        if: steps.check-token.outputs.enabled == 'true'
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "${{ steps.ver.outputs.apk }}"
+
+      - name: Publish APK to public vm-app-releases repository
+        if: steps.check-token.outputs.enabled == 'true'
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          APK="${{ steps.ver.outputs.apk }}"
+          NOTES=$(git log -1 --pretty=%s | tr -d '\r')
+          if gh release view "$TAG" -R "$RELEASES_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber -R "$RELEASES_REPO"
+          else
+            gh release create "$TAG" "$APK" -R "$RELEASES_REPO" \
+              --title "VM-Doc-Scanner v${{ steps.ver.outputs.name }}" \
+              --notes "$NOTES"
+          fi
+
+      - name: Update versions.json in vm-app-releases
+        if: steps.check-token.outputs.enabled == 'true'
+        run: |
+          export RELEASE_NOTES="$(git log -1 --pretty=%s | tr -d '\r')"
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/${RELEASES_REPO}.git" releases-repo
+          cd releases-repo
+          python3 - <<PY
+          import json, os
+          from pathlib import Path
+
+          p = Path("versions.json")
+          data = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+          data["${APP_KEY}"] = {
+              "versionCode": int("${{ steps.ver.outputs.code }}"),
+              "versionName": "${{ steps.ver.outputs.name }}",
+              "apkUrl": "https://github.com/${RELEASES_REPO}/releases/download/${{ steps.ver.outputs.tag }}/${{ steps.ver.outputs.apk }}",
+              "notes": os.environ.get("RELEASE_NOTES", "")
+          }
+          p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add versions.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update ${APP_KEY} to v${{ steps.ver.outputs.name }}"
+            git push origin main
+          fi
