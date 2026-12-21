@@ -111,7 +111,7 @@ fun CornerEditorScreen(
         isProcessing = true
         coroutineScope.launch {
             try {
-                if (viewModel.isSingleCaptureFlow.value) {
+                if (viewModel.isSingleCaptureFlow.value || viewModel.reCropTargetPage != null) {
                     // Use the full resolution file when we have it, so the scan stays sharp
                     val path = viewModel.cornerEditingPath
                     var full: Bitmap? = null

@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -393,24 +394,26 @@ class EdgeAlignedPopupPositionProvider(
 
 /**
  * Rounded 18.dp TonalDropdownMenu with fixed 12.dp screen-edge alignment,
- * uniform width (224-264.dp), and heightIn(max = 420.dp) scroll guard.
+ * uniform width (216-256.dp), and screen-aware height guard (no unnecessary scrolling).
  */
 @Composable
 fun TonalDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
-    width: Dp = 244.dp,
+    width: Dp = 232.dp,
     alignEnd: Boolean? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (!expanded) return
     val density = LocalDensity.current
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val maxMenuHeight = (screenHeightDp - 140).coerceAtLeast(360).dp
     val edgeMarginPx = with(density) { 12.dp.roundToPx() }
     val verticalGapPx = with(density) { 6.dp.roundToPx() }
     val provider = remember(edgeMarginPx, verticalGapPx, alignEnd) {
         EdgeAlignedPopupPositionProvider(edgeMarginPx, verticalGapPx, alignEnd)
     }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(16.dp)
 
     Popup(
         popupPositionProvider = provider,
@@ -419,8 +422,8 @@ fun TonalDropdownMenu(
     ) {
         Surface(
             modifier = Modifier
-                .width(width.coerceIn(224.dp, 264.dp))
-                .heightIn(max = 420.dp)
+                .width(width.coerceIn(216.dp, 256.dp))
+                .heightIn(max = maxMenuHeight)
                 .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f)),
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -429,8 +432,8 @@ fun TonalDropdownMenu(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(vertical = 8.dp, horizontal = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                    .padding(vertical = 6.dp, horizontal = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
                 content = content
             )
         }
@@ -470,15 +473,15 @@ fun TonalDropdownMenuItem(
             .clip(RoundedCornerShape(12.dp))
             .background(rowBg)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (icon != null) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(activeTint.copy(alpha = if (enabled) 0.14f else 0.06f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -486,7 +489,7 @@ fun TonalDropdownMenuItem(
                     imageVector = icon,
                     contentDescription = null,
                     tint = if (enabled) activeTint else activeTint.copy(alpha = 0.4f),
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
