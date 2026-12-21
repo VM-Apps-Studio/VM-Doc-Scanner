@@ -1618,7 +1618,7 @@ object ImageProcessor {
                 org.opencv.core.Core.max(mn, org.opencv.core.Scalar(0.0), mn)
                 org.opencv.core.Core.min(mn, org.opencv.core.Scalar(80.0), mn)
                 val num = m(); org.opencv.core.Core.subtract(sharp, mn, num)
-                val den = m(); org.opencv.core.Core.subtract(org.opencv.core.Scalar(255.0), mn, den)
+                val den = m(); mn.convertTo(den, -1, -1.0, 255.0)
                 org.opencv.core.Core.max(den, org.opencv.core.Scalar(1.0), den)
                 val norm = m(); org.opencv.core.Core.divide(num, den, norm, 255.0)
 
