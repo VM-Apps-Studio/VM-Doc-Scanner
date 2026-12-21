@@ -22,6 +22,9 @@ import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.core.MeteringPointFactory
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -244,10 +247,14 @@ fun CameraPreview(
                                 it.setSurfaceProvider(previewView.surfaceProvider)
                             }
 
+                        val captureResSelector = ResolutionSelector.Builder()
+                            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                            .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                            .build()
                         val imageCapture = ImageCapture.Builder()
                             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                             .setJpegQuality(100)
-                            .setTargetAspectRatio(AspectRatio.RATIO_4_3)
+                            .setResolutionSelector(captureResSelector)
                             .setTargetRotation(displayRotation)
                             .setFlashMode(if (isFlashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF)
                             .build()
@@ -557,7 +564,7 @@ fun CameraPreview(
                             if (pView == null || ctrl == null) { onCaptureState.value(); return@detectTapGestures }
                             val factory: MeteringPointFactory = pView.meteringPointFactory
                             val point = factory.createPoint(offset.x, offset.y)
-                            val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
+                            val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
                                 .setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS)
                                 .build()
                             val fut = ctrl.startFocusAndMetering(action)
@@ -565,7 +572,7 @@ fun CameraPreview(
                             val fire = { if (!fired) { fired = true; markShot.set(true); onCaptureState.value() } }
                             fut.addListener({ fire() }, ContextCompat.getMainExecutor(pView.context))
                             // never wait more than 0.8 s for focus
-                            pView.postDelayed({ fire() }, 800L)
+                            pView.postDelayed({ fire() }, 1600L)
                         }
                     }
                     .pointerInput(Unit) {

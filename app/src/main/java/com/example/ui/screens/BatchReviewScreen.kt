@@ -106,7 +106,7 @@ fun BatchReviewScreen(
     suspend fun warped(item: BatchCaptureItem): Bitmap {
         val k = warpKey(item)
         warpCache[k]?.let { return it }
-        val w = ImageProcessor.warpPerspective(item.previewBitmap, item.corners, maxEdge = 2000)
+        val w = ImageProcessor.warpPerspective(item.previewBitmap, item.corners, maxEdge = 2600)
         warpCache[k] = w
         return w
     }
