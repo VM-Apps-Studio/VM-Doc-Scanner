@@ -324,7 +324,7 @@ object DocumentDetector {
         var a2 = 0f
         for (i in 0 until 4) { val j = (i + 1) % 4; a2 += xs[i] * ys[j] - xs[j] * ys[i] }
         val area = abs(a2) / 2f / (w * h).toFloat()
-        if (area < 0.12f || area > 0.985f) return 0f
+        if (area < 0.10f || area > 0.97f) return 0f
 
         // shape: convex, corner angles 60..120 degrees, opposite sides of similar length
         var angPen = 0f
@@ -374,7 +374,7 @@ object DocumentDetector {
                     if (v > best) best = v
                 }
                 tot++
-                if (best >= 16f || frameEdge) hit++
+                if (best >= 16f) hit++
             }
             sups[s] = hit / tot.toFloat()
         }
@@ -439,7 +439,7 @@ object DocumentDetector {
         for (i in 0 until 4) {
             if (xs[i] < 0.01f * w || xs[i] > 0.99f * w || ys[i] < 0.01f * h || ys[i] > 0.99f * h) touching++
         }
-        total -= 0.07f * touching
+        total -= 0.11f * touching
         return total.coerceIn(0f, 1f)
     }
 

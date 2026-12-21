@@ -65,7 +65,21 @@ object AppUpdater {
     }
 
     @Suppress("DEPRECATION")
-    fun getCachedApkIfValid(context: Context, update: RemoteAppUpdate): File? {
+    private val TECH_NOISE_REGEX = Regex(
+        """(\.kt|\.kts|\.java|\.xml|\.gradle|\.json|\.js|\.css|\.html|\.zip|\bfiles?\s*\(|\+\d+\s+more|\bUpdate\s+[\w-]+:|\b(?:feat|fix|chore|refactor|ci|docs)\s*\()""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun cleanReleaseNotes(raw: String, isHindi: Boolean): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank() || TECH_NOISE_REGEX.containsMatchIn(trimmed)) {
+            return if (isHindi) "बग सुधार, बेहतर स्थिरता और परफॉर्मेंस अपडेट।"
+            else "Bug fixes, stability and performance improvements."
+        }
+        return trimmed
+    }
+
+        fun getCachedApkIfValid(context: Context, update: RemoteAppUpdate): File? {
         return try {
             val file = apkFileFor(context, update)
             if (!file.exists() || file.length() < 1_000_000L) return null
@@ -316,22 +330,27 @@ fun UpdateAvailableDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (isHindi) {
-                        "वर्ज़न ${BuildConfig.VERSION_NAME} → ${update.versionName}"
-                    } else {
-                        "Version ${BuildConfig.VERSION_NAME} → ${update.versionName}"
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                if (update.notes.isNotBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = update.notes,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = if (isHindi) {
+                            "वर्ज़न: ${BuildConfig.VERSION_NAME} → ${update.versionName}"
+                        } else {
+                            "Version: ${BuildConfig.VERSION_NAME} → ${update.versionName}"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = if (isHindi) "बिल्ड: ${update.versionCode}" else "Build: ${update.versionCode}",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Text(
+                    text = AppUpdater.cleanReleaseNotes(update.notes, isHindi),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (awaitingPermission) {
                     Text(
                         text = if (isHindi) {

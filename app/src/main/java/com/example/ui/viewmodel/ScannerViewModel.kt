@@ -365,22 +365,40 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
      */
     private suspend fun pickBestCorners(bitmap: Bitmap, liveHint: CornerPoints? = null): Pair<CornerPoints, Boolean> {
         val (legacy, legacyOk) = ImageProcessor.detectCorners(bitmap)
-        val hint = liveHint?.takeIf { quadArea(it) > 0.08f }
+        val hint = liveHint?.takeIf { quadArea(it) in 0.08f..0.92f }
         val extras = listOfNotNull(if (legacyOk) legacy else null, hint)
-        val det = withContext(Dispatchers.Default) { DocumentDetector.detect(bitmap, extras) }
-        // v5.1.0: never throw away a valid live camera lock or good detection on subtle pages.
+        val det = withContext(Dispatchers.Default) { DocumentDetector.detect(bitmap, extras, hint) }
+        // v5.2.2: Respect the exact live camera outline the user captured.
+        // Only let full-res detection replace liveHint when it agrees tightly with it OR is overwhelmingly stronger
+        // and is NOT expanding outward to the camera border / background.
         val chosen: CornerPoints? = when {
-            det != null && det.second >= 0.40f -> det.first
+            hint != null && det != null -> {
+                val gap = maxCornerGap(det.first, hint)
+                val hintArea = quadArea(hint)
+                val detArea = quadArea(det.first)
+                when {
+                    gap <= 0.12f && det.second >= 0.36f -> det.first
+                    det.second >= 0.72f && detArea <= hintArea * 1.25f -> det.first
+                    else -> hint
+                }
+            }
             hint != null -> hint
-            legacyOk && quadArea(legacy) > 0.08f -> legacy
+            det != null && det.second >= 0.42f && quadArea(det.first) < 0.94f -> det.first
+            legacyOk && quadArea(legacy) in 0.08f..0.92f -> legacy
             else -> null
         }
         if (chosen == null) return Pair(CornerPoints.defaultFull(), false)
         val refined = ImageProcessor.refineQuadToEdges(bitmap, chosen)
+        val chosenArea = quadArea(chosen)
+        val refinedArea = quadArea(refined)
         val (chosenScore, refinedScore) = withContext(Dispatchers.Default) {
             Pair(DocumentDetector.score(bitmap, chosen), DocumentDetector.score(bitmap, refined))
         }
-        return Pair(if (refinedScore >= chosenScore - 0.005f) refined else chosen, true)
+        val keepRefined = refinedScore >= chosenScore - 0.005f &&
+            maxCornerGap(refined, chosen) <= 0.08f &&
+            refinedArea <= chosenArea * 1.08f &&
+            refinedArea >= chosenArea * 0.85f
+        return Pair(if (keepRefined) refined else chosen, true)
     }
 
     private fun quadArea(c: CornerPoints): Float {
