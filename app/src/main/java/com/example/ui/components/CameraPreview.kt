@@ -226,7 +226,7 @@ fun CameraPreview(
                 factory = { ctx ->
                     val previewView = PreviewView(ctx).apply {
                         // Fill the whole camera area (the photo itself is never stretched)
-                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        scaleType = PreviewView.ScaleType.FIT_CENTER
                     }
                     previewViewRef = previewView
 
@@ -474,7 +474,7 @@ fun CameraPreview(
                                                     focusPending.set(false); return@execute
                                                 }
                                                 // focus on the middle of the page, shoot only if focus locked
-                                                val sc = maxOf(pv.width / fwF, pv.height / fhF)
+                                                val sc = minOf(pv.width / fwF, pv.height / fhF)
                                                 val ox = (pv.width - fwF * sc) / 2f; val oy = (pv.height - fhF * sc) / 2f
                                                 val cx = (target.tlX + target.trX + target.brX + target.blX) / 4f
                                                 val cy = (target.tlY + target.trY + target.brY + target.blY) / 4f
@@ -610,7 +610,7 @@ fun CameraPreview(
 
             if (quad != null) {
                 // PreviewView uses FILL_CENTER: frame scaled to cover the area (edges may be cut, never stretched)
-                val s = maxOf(canvasW / quad.frameW, canvasH / quad.frameH)
+                val s = minOf(canvasW / quad.frameW, canvasH / quad.frameH)
                 val dx = (canvasW - quad.frameW * s) / 2f
                 val dy = (canvasH - quad.frameH * s) / 2f
                 fun px(nx: Float) = dx + nx * quad.frameW * s

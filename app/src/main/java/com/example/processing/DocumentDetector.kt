@@ -199,7 +199,7 @@ object DocumentDetector {
     /** 4-point outlines from big contours, both the raw contour and its convex hull, tight tolerance only. */
     private fun quadsFromContours(contours: List<MatOfPoint>, frameArea: Double, out: MutableList<FloatArray>) {
         val big = contours.map { it to Imgproc.contourArea(it) }
-            .filter { it.second >= 0.12 * frameArea }
+            .filter { it.second >= 0.06 * frameArea }
             .sortedByDescending { it.second }
             .take(5)
         for ((c, _) in big) {
@@ -324,7 +324,7 @@ object DocumentDetector {
         var a2 = 0f
         for (i in 0 until 4) { val j = (i + 1) % 4; a2 += xs[i] * ys[j] - xs[j] * ys[i] }
         val area = abs(a2) / 2f / (w * h).toFloat()
-        if (area < 0.10f || area > 0.97f) return 0f
+        if (area < 0.06f || area > 0.97f) return 0f
 
         // shape: convex, corner angles 60..120 degrees, opposite sides of similar length
         var angPen = 0f
