@@ -1545,10 +1545,11 @@ object ImageProcessor {
         val out = IntArray(n)
         when (filter) {
             FilterType.MAGIC_COLOR -> {
-                // HD CamScanner-style Magic Color (v5.3.0):
-                // tighter black/white levels + neutral-paper cast removal on creases/shadows
-                // while keeping real coloured ink, stamps, and headings vivid.
-                val lut = levelsLut(48, 224)
+                // True-Color Uniform HD Scan (v5.3.1):
+                // 1) Divide out fine paper illumination map (removes fold & lamp shadows cleanly).
+                // 2) Neutralize ONLY near-white paper cast (m > 180, dev < 16).
+                // 3) Preserve ORIGINAL ink hue & saturation 100% faithfully (no artificial colour boost).
+                val lut = levelsLut(28, 232)
                 for (i in 0 until n) {
                     val c = px[i]; val b = bg[i]
                     var r = lut[norm((c shr 16) and 0xFF, (b shr 16) and 0xFF)]
@@ -1556,16 +1557,8 @@ object ImageProcessor {
                     var bl = lut[norm(c and 0xFF, b and 0xFF)]
                     val m = (r + g + bl) / 3
                     val dev = max(kotlin.math.abs(r - m), max(kotlin.math.abs(g - m), kotlin.math.abs(bl - m)))
-                    if (dev < 18 && m > 165) {
-                        // Neutralize warm/cool cast left on shadowed paper & fold creases
+                    if (dev < 16 && m > 180) {
                         r = m; g = m; bl = m
-                    } else if (dev >= 22) {
-                        // Vivid saturation boost only on real coloured ink / stamps
-                        val keep = ((dev - 22f) / 26f).coerceIn(0f, 1f)
-                        val boost = 1f + 0.22f * keep
-                        r = (m + (r - m) * boost).toInt().coerceIn(0, 255)
-                        g = (m + (g - m) * boost).toInt().coerceIn(0, 255)
-                        bl = (m + (bl - m) * boost).toInt().coerceIn(0, 255)
                     }
                     out[i] = pack(r, g, bl)
                 }
@@ -1660,9 +1653,9 @@ object ImageProcessor {
         // usually left too light and greyish. Stretch the darkest ink to near-black per channel (hue kept),
         // darken the mid tones and make coloured ink a little more vivid. Paper stays pure white.
         when (filter) {
-            FilterType.MAGIC_COLOR -> inkBoost(out, gamma = 1.48f, spread = 50, satBoost = 0.55f)
-            FilterType.REMOVE_SHADOW -> inkBoost(out, gamma = 1.25f, spread = 40, satBoost = 0.1f)
-            FilterType.AUTO_ENHANCE -> inkBoost(out, gamma = 1.15f, spread = 30, satBoost = 0.3f)
+            FilterType.MAGIC_COLOR -> uniformLocalInkTrueColor(out, w, h)
+            FilterType.REMOVE_SHADOW -> uniformLocalInkTrueColor(out, w, h)
+            FilterType.AUTO_ENHANCE -> inkBoost(out, gamma = 1.15f, spread = 30, satBoost = 0f)
             FilterType.GRAYSCALE -> inkBoost(out, gamma = 1.3f, spread = 40, satBoost = 0f)
             else -> {}
         }
@@ -1777,6 +1770,119 @@ object ImageProcessor {
                 b = (m + (b - m) * k).toInt().coerceIn(0, 255)
             }
             px[i] = pack(r, g, b)
+        }
+    }
+
+    /**
+     * Uniform HD Text Density + True Original Ink Colour (v5.3.1):
+     * - Estimates local ink darkness on a smooth 8x10 tile grid so faint top-edge text and dark
+     *   bottom-edge text are equalized to the exact same crisp density across the entire page.
+     * - Scales (R, G, B) by ONE shared luminance factor instead of separate per-channel gamma curves,
+     *   so every original ink colour (black, blue, red, green) stays completely faithful.
+     */
+    private fun uniformLocalInkTrueColor(px: IntArray, w: Int, h: Int) {
+        val n = px.size
+        if (n == 0 || w < 16 || h < 16) return
+
+        // Global ink anchor (1st percentile of luminance)
+        val gHist = IntArray(256)
+        for (i in 0 until n) {
+            val c = px[i]
+            gHist[luma((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF)]++
+        }
+        val gTarget = (n * 0.01).toLong().coerceAtLeast(1)
+        var acc = 0L
+        var globalInk = 60
+        for (v in 0..255) { acc += gHist[v]; if (acc >= gTarget) { globalInk = v; break } }
+
+        // Local 8 x 10 grid of ink black-points (bilinearly interpolated per pixel)
+        val gx = 8
+        val gy = 10
+        val gridDark = FloatArray(gx * gy)
+        val tileHist = IntArray(256)
+        for (ty in 0 until gy) {
+            val y0 = ty * h / gy
+            val y1 = ((ty + 1) * h / gy).coerceAtMost(h)
+            for (tx in 0 until gx) {
+                val x0 = tx * w / gx
+                val x1 = ((tx + 1) * w / gx).coerceAtMost(w)
+                tileHist.fill(0)
+                var count = 0
+                var y = y0
+                while (y < y1) {
+                    val row = y * w
+                    var x = x0
+                    while (x < x1) {
+                        val c = px[row + x]
+                        tileHist[luma((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF)]++
+                        count++
+                        x += 2
+                    }
+                    y += 2
+                }
+                if (count < 20) {
+                    gridDark[ty * gx + tx] = globalInk.toFloat()
+                    continue
+                }
+                val tTarget = (count * 0.015).toInt().coerceAtLeast(1)
+                var tAcc = 0
+                var localInk = globalInk
+                for (v in 0..255) { tAcc += tileHist[v]; if (tAcc >= tTarget) { localInk = v; break } }
+                // Only equalize tiles that actually contain text/ink (ignore blank white margins)
+                val blended = if (localInk < 205) {
+                    localInk * 0.70f + globalInk * 0.30f
+                } else {
+                    globalInk.toFloat()
+                }
+                gridDark[ty * gx + tx] = blended.coerceIn(20f, 165f)
+            }
+        }
+
+        // Smooth bilinear stretch using ONE shared luminance multiplier (preserves exact RGB hue!)
+        val whitePt = 236f
+        val gamma = 1.38
+        for (y in 0 until h) {
+            val fy = ((y + 0.5f) * gy / h - 0.5f).coerceIn(0f, (gy - 1).toFloat())
+            val y0 = fy.toInt()
+            val y1 = (y0 + 1).coerceAtMost(gy - 1)
+            val wy = fy - y0
+            val row = y * w
+            for (x in 0 until w) {
+                val fx = ((x + 0.5f) * gx / w - 0.5f).coerceIn(0f, (gx - 1).toFloat())
+                val x0 = fx.toInt()
+                val x1 = (x0 + 1).coerceAtMost(gx - 1)
+                val wx = fx - x0
+
+                val d00 = gridDark[y0 * gx + x0]
+                val d10 = gridDark[y0 * gx + x1]
+                val d01 = gridDark[y1 * gx + x0]
+                val d11 = gridDark[y1 * gx + x1]
+                val topD = d00 + (d10 - d00) * wx
+                val botD = d01 + (d11 - d01) * wx
+                val localD = topD + (botD - topD) * wy
+
+                val c = px[row + x]
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val b = c and 0xFF
+                val lum = luma(r, g, b).toFloat()
+                if (lum >= whitePt) {
+                    px[row + x] = pack(255, 255, 255)
+                    continue
+                }
+                val lo = (localD - 18f).coerceIn(0f, 160f)
+                val t = ((lum - lo) / (whitePt - lo).coerceAtLeast(30f)).coerceIn(0f, 1f)
+                val targetLum = Math.pow(t.toDouble(), gamma).toFloat() * 255f
+                if (lum < 1f) {
+                    px[row + x] = pack(0, 0, 0)
+                } else {
+                    val scale = (targetLum / lum).coerceIn(0f, 1.35f)
+                    val nr = (r * scale).toInt().coerceIn(0, 255)
+                    val ng = (g * scale).toInt().coerceIn(0, 255)
+                    val nb = (b * scale).toInt().coerceIn(0, 255)
+                    px[row + x] = pack(nr, ng, nb)
+                }
+            }
         }
     }
 
