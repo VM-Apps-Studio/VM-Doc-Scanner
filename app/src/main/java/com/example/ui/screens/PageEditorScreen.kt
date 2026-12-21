@@ -111,7 +111,7 @@ fun PageEditorScreen(
     var applyToAllPages by remember { mutableStateOf(false) }
 
     // Load initial page bitmap or working bitmap from crop
-    LaunchedEffect(activePage, viewModel.editorWorkingBitmap) {
+    LaunchedEffect(activePage?.id, activePage?.cropCornersJson, viewModel.editorWorkingBitmap) {
         val page = activePage
         if (page != null && page.originalImagePath.isNotBlank()) {
             // Edit from the untouched cropped copy, so a new filter never stacks on the old one
@@ -183,6 +183,13 @@ fun PageEditorScreen(
                 },
                 actions = {
                     // Undo
+                    if (activePage != null) {
+                        IconButton(
+                            onClick = { activePage?.let { viewModel.openReCropForPage(it) } }
+                        ) {
+                            Icon(Icons.Default.Crop, contentDescription = I18n.get("crop", lang))
+                        }
+                    }
                     IconButton(
                         onClick = {
                             if (undoStack.isNotEmpty()) {
@@ -495,6 +502,21 @@ fun PageEditorScreen(
                         2 -> {
                             // Transform: Rotate 90, Straighten, Flip H, Flip V
                             Column(modifier = Modifier.padding(16.dp)) {
+                                if (activePage != null) {
+                                    FilledTonalButton(
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                        onClick = { activePage?.let { viewModel.openReCropForPage(it) } },
+                                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                                    ) {
+                                        Icon(Icons.Default.Crop, contentDescription = null)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(I18n.get("crop", lang), style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)

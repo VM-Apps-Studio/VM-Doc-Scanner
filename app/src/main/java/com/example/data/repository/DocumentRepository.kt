@@ -104,6 +104,8 @@ class DocumentRepository(private val context: Context) {
                 File(page.thumbnailImagePath).delete()
             }
             File(context.filesDir, "base_${page.id}.jpg").delete()
+            File(context.filesDir, "base_${page.id}.webp").delete()
+            File(context.filesDir, "raw_${page.id}.jpg").delete()
         } catch (e: Exception) {
             e.printStackTrace()
         }

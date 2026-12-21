@@ -253,17 +253,16 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     /** Untouched (cropped, unfiltered) copy of a page, used so filters never stack on filters. */
     fun baseFileFor(pageId: String): File {
-        val lossless = File(context.filesDir, "base_${pageId}.webp")
-        val legacyJpg = File(context.filesDir, "base_${pageId}.jpg")
-        return if (!lossless.exists() && legacyJpg.exists()) legacyJpg else lossless
+        val jpg = File(context.filesDir, "base_${pageId}.jpg")
+        val legacyWebp = File(context.filesDir, "base_${pageId}.webp")
+        return if (!jpg.exists() && legacyWebp.exists()) legacyWebp else jpg
     }
 
-    private fun losslessFormat(): Bitmap.CompressFormat =
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            Bitmap.CompressFormat.WEBP_LOSSLESS
-        } else {
-            Bitmap.CompressFormat.PNG
-        }
+    fun rawFileFor(pageId: String): File = File(context.filesDir, "raw_${pageId}.jpg")
+
+    var reCropTargetPage: PageEntity? = null
+
+    private fun fastBaseFormat(): Bitmap.CompressFormat = Bitmap.CompressFormat.JPEG
 
     /** Re-renders every other page of a document from its untouched copy with [filter]. */
     fun applyFilterToOtherPages(documentId: String, exceptPageId: String, filter: FilterType) {
@@ -524,7 +523,85 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         batchItems.value = batchItems.value.map { it.copy(filter = filter) }
     }
 
+    fun openReCropForPage(page: PageEntity) {
+        viewModelScope.launch {
+            val raw = rawFileFor(page.id)
+            val base = baseFileFor(page.id)
+            val srcFile = when {
+                raw.exists() -> raw
+                base.exists() -> base
+                else -> File(page.originalImagePath)
+            }
+            val bmp = ImageProcessor.decodeOriented(srcFile.absolutePath, 2400) ?: return@launch
+            val savedCorners = if (raw.exists() && page.cropCornersJson.isNotBlank()) {
+                try {
+                    val j = JSONObject(page.cropCornersJson)
+                    CornerPoints(
+                        tlX = j.optDouble("tlX", 0.0).toFloat(),
+                        tlY = j.optDouble("tlY", 0.0).toFloat(),
+                        trX = j.optDouble("trX", 1.0).toFloat(),
+                        trY = j.optDouble("trY", 0.0).toFloat(),
+                        brX = j.optDouble("brX", 1.0).toFloat(),
+                        brY = j.optDouble("brY", 1.0).toFloat(),
+                        blX = j.optDouble("blX", 0.0).toFloat(),
+                        blY = j.optDouble("blY", 1.0).toFloat()
+                    )
+                } catch (_: Throwable) {
+                    CornerPoints(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f)
+                }
+            } else {
+                CornerPoints(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f)
+            }
+            reCropTargetPage = page
+            isSingleCaptureFlow.value = false
+            cornerEditingBitmap = bmp
+            cornerEditingPath = srcFile.absolutePath
+            cornerPoints.value = savedCorners
+            autoDetectFailedMessage.value = false
+            navigateTo(com.example.ui.Screen.CornerEditor)
+        }
+    }
+
     fun onCropConfirmed(warpedBitmap: Bitmap) {
+        val target = reCropTargetPage
+        if (target != null) {
+            reCropTargetPage = null
+            viewModelScope.launch {
+                val baseFile = baseFileFor(target.id)
+                ImageProcessor.saveBitmapToFile(warpedBitmap, baseFile, format = fastBaseFormat(), quality = 98)
+                val fType = try { FilterType.valueOf(target.filterType) } catch (_: Exception) { FilterType.ORIGINAL }
+                val processed = ImageProcessor.applyFiltersAndEdits(warpedBitmap, fType, EditParameters(), target.rotationDeg)
+                val origFile = File(target.originalImagePath)
+                val thumbFile = File(target.thumbnailImagePath)
+                ImageProcessor.saveBitmapToFile(processed, origFile)
+                val thumbBmp = Bitmap.createScaledBitmap(
+                    processed,
+                    300,
+                    (300f * processed.height / processed.width).toInt().coerceAtLeast(50),
+                    true
+                )
+                ImageProcessor.saveBitmapToFile(thumbBmp, thumbFile, quality = 80)
+                if (thumbBmp !== processed) thumbBmp.recycle()
+                val newCornersJson = JSONObject().apply {
+                    put("tlX", cornerPoints.value.tlX)
+                    put("tlY", cornerPoints.value.tlY)
+                    put("trX", cornerPoints.value.trX)
+                    put("trY", cornerPoints.value.trY)
+                    put("brX", cornerPoints.value.brX)
+                    put("brY", cornerPoints.value.brY)
+                    put("blX", cornerPoints.value.blX)
+                    put("blY", cornerPoints.value.blY)
+                }.toString()
+                val updated = target.copy(cropCornersJson = newCornersJson)
+                repository.savePage(updated)
+                activeEditingPage.value = updated
+                editorWorkingBitmap = warpedBitmap
+                cornerEditingBitmap = null
+                refreshStorageInfo()
+                navigateBack()
+            }
+            return
+        }
         if (isSingleCaptureFlow.value) {
             editorWorkingBitmap = warpedBitmap
             currentFilter.value = FilterType.MAGIC_COLOR
@@ -573,7 +650,13 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 val thumbFile = File(context.filesDir, "thumb_${pageId}.jpg")
 
                 ImageProcessor.saveBitmapToFile(bitmap, origFile)
-                if (baseBitmap != null) ImageProcessor.saveBitmapToFile(baseBitmap, baseFileFor(pageId), format = losslessFormat(), quality = 100)
+                if (baseBitmap != null) ImageProcessor.saveBitmapToFile(baseBitmap, baseFileFor(pageId), format = fastBaseFormat(), quality = 98)
+                try {
+                    val srcTemp = capturedTempFile
+                    if (srcTemp != null && srcTemp.exists()) {
+                        srcTemp.copyTo(rawFileFor(pageId), overwrite = true)
+                    }
+                } catch (_: Throwable) {}
                 val thumbBmp = Bitmap.createScaledBitmap(
                     bitmap,
                     300,
@@ -655,10 +738,15 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 val pageIds = items.map { UUID.randomUUID().toString() }
                 val sizes = ArrayList<Pair<Int, Int>>()
                 for ((index, item) in items.withIndex()) {
-                    val fullRes = ImageProcessor.decodeOriented(item.originalFile.absolutePath, 6144)
+                    try {
+                        if (item.originalFile.exists()) {
+                            item.originalFile.copyTo(rawFileFor(pageIds[index]), overwrite = true)
+                        }
+                    } catch (_: Throwable) {}
+                    val fullRes = ImageProcessor.decodeOriented(item.originalFile.absolutePath, 4096)
                         ?: item.previewBitmap
                     val warped = ImageProcessor.warpPerspective(fullRes, item.corners)
-                    ImageProcessor.saveBitmapToFile(warped, baseFileFor(pageIds[index]), format = losslessFormat(), quality = 100)
+                    ImageProcessor.saveBitmapToFile(warped, baseFileFor(pageIds[index]), format = fastBaseFormat(), quality = 98)
                     sizes.add(Pair(warped.width, warped.height))
                     warped.recycle()
                     if (fullRes !== item.previewBitmap) fullRes.recycle()
@@ -697,7 +785,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     val warped = if (tw != loaded.width || th != loaded.height) {
                         val s = Bitmap.createScaledBitmap(loaded, tw, th, true)
                         if (s !== loaded) loaded.recycle()
-                        ImageProcessor.saveBitmapToFile(s, baseFileFor(pageId), format = losslessFormat(), quality = 100)
+                        ImageProcessor.saveBitmapToFile(s, baseFileFor(pageId), format = fastBaseFormat(), quality = 98)
                         s
                     } else loaded
                     val filtered = ImageProcessor.applyFiltersAndEdits(warped, item.filter, EditParameters())
