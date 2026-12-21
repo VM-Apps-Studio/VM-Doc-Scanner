@@ -240,6 +240,18 @@ object ImageProcessor {
         )
 
         var (sx, sy) = quad()
+        // Safe 1.2% inward edge trim (v5.3.0): strips thin dark background slivers at page borders
+        val rawW = max(hypot(sx[1] - sx[0], sy[1] - sy[0]), hypot(sx[2] - sx[3], sy[2] - sy[3]))
+        val rawH = max(hypot(sx[3] - sx[0], sy[3] - sy[0]), hypot(sx[2] - sx[1], sy[2] - sy[1]))
+        if (rawW > ow * 0.25 && rawH > oh * 0.25) {
+            val cx = (sx[0] + sx[1] + sx[2] + sx[3]) * 0.25
+            val cy = (sy[0] + sy[1] + sy[2] + sy[3]) * 0.25
+            val insetScale = 0.976 // trims ~1.2% per edge
+            for (i in 0 until 4) {
+                sx[i] = cx + (sx[i] - cx) * insetScale
+                sy[i] = cy + (sy[i] - cy) * insetScale
+            }
+        }
         val quadW = max(hypot(sx[1] - sx[0], sy[1] - sy[0]), hypot(sx[2] - sx[3], sy[2] - sy[3]))
         val quadH = max(hypot(sx[3] - sx[0], sy[3] - sy[0]), hypot(sx[2] - sx[1], sy[2] - sy[1]))
 
@@ -1520,9 +1532,11 @@ object ImageProcessor {
         src.getPixels(px, 0, w, 0, 0, w, h)
 
         // Paper colour estimate per channel (packed RGB per pixel)
-        val bg = if (filter == FilterType.REMOVE_SHADOW)
-            estimatePaper(src, grid = 160, dilate = 3, blur = 3, floorFrac = 0.5f)
-        else estimatePaper(src)
+        val bg = when (filter) {
+            FilterType.MAGIC_COLOR -> estimatePaper(src, grid = 160, dilate = 3, blur = 2, floorFrac = 0.45f)
+            FilterType.REMOVE_SHADOW -> estimatePaper(src, grid = 160, dilate = 3, blur = 3, floorFrac = 0.5f)
+            else -> estimatePaper(src)
+        }
 
         // Remove camera noise BEFORE the lighting correction multiplies it (dark / shadow areas get
         // a big gain, which is what made filtered pages look grainy and soft).
@@ -1531,17 +1545,28 @@ object ImageProcessor {
         val out = IntArray(n)
         when (filter) {
             FilterType.MAGIC_COLOR -> {
-                val lut = levelsLut(40, 235)
+                // HD CamScanner-style Magic Color (v5.3.0):
+                // tighter black/white levels + neutral-paper cast removal on creases/shadows
+                // while keeping real coloured ink, stamps, and headings vivid.
+                val lut = levelsLut(48, 224)
                 for (i in 0 until n) {
                     val c = px[i]; val b = bg[i]
                     var r = lut[norm((c shr 16) and 0xFF, (b shr 16) and 0xFF)]
                     var g = lut[norm((c shr 8) and 0xFF, (b shr 8) and 0xFF)]
                     var bl = lut[norm(c and 0xFF, b and 0xFF)]
-                    // gentle saturation boost so coloured ink / stamps stay vivid
                     val m = (r + g + bl) / 3
-                    r = (m + (r - m) * 1.15f).toInt().coerceIn(0, 255)
-                    g = (m + (g - m) * 1.15f).toInt().coerceIn(0, 255)
-                    bl = (m + (bl - m) * 1.15f).toInt().coerceIn(0, 255)
+                    val dev = max(kotlin.math.abs(r - m), max(kotlin.math.abs(g - m), kotlin.math.abs(bl - m)))
+                    if (dev < 18 && m > 165) {
+                        // Neutralize warm/cool cast left on shadowed paper & fold creases
+                        r = m; g = m; bl = m
+                    } else if (dev >= 22) {
+                        // Vivid saturation boost only on real coloured ink / stamps
+                        val keep = ((dev - 22f) / 26f).coerceIn(0f, 1f)
+                        val boost = 1f + 0.22f * keep
+                        r = (m + (r - m) * boost).toInt().coerceIn(0, 255)
+                        g = (m + (g - m) * boost).toInt().coerceIn(0, 255)
+                        bl = (m + (bl - m) * boost).toInt().coerceIn(0, 255)
+                    }
                     out[i] = pack(r, g, bl)
                 }
             }
@@ -1635,7 +1660,7 @@ object ImageProcessor {
         // usually left too light and greyish. Stretch the darkest ink to near-black per channel (hue kept),
         // darken the mid tones and make coloured ink a little more vivid. Paper stays pure white.
         when (filter) {
-            FilterType.MAGIC_COLOR -> inkBoost(out, gamma = 1.35f, spread = 45, satBoost = 0.6f)
+            FilterType.MAGIC_COLOR -> inkBoost(out, gamma = 1.48f, spread = 50, satBoost = 0.55f)
             FilterType.REMOVE_SHADOW -> inkBoost(out, gamma = 1.25f, spread = 40, satBoost = 0.1f)
             FilterType.AUTO_ENHANCE -> inkBoost(out, gamma = 1.15f, spread = 30, satBoost = 0.3f)
             FilterType.GRAYSCALE -> inkBoost(out, gamma = 1.3f, spread = 40, satBoost = 0f)
@@ -1644,7 +1669,7 @@ object ImageProcessor {
 
         // CamScanner-style crisp text: sharpen every filter except the pure black & white ones
         if (filter != FilterType.ORIGINAL && filter != FilterType.DOCUMENT_BW && filter != FilterType.BW2) {
-            sharpenLuma(out, w, h, amount = 0.9f, radius = (max(w, h) / 1200).coerceIn(1, 3))
+            sharpenLuma(out, w, h, amount = 1.15f, radius = (max(w, h) / 1200).coerceIn(1, 3))
         }
 
         val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
