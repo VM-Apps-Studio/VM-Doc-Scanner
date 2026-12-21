@@ -24,6 +24,10 @@ import com.example.i18n.I18n
 import com.example.ui.components.AutoFitText
 import com.example.ui.screens.*
 import com.example.ui.theme.MyApplicationTheme
+import com.example.update.AppUpdater
+import com.example.update.RemoteAppUpdate
+import com.example.update.UpdateAvailableDialog
+import com.example.i18n.Language
 import com.example.ui.viewmodel.ScannerViewModel
 import com.example.ui.viewmodel.ThemeMode
 
@@ -107,6 +111,10 @@ fun MainAppContent(viewModel: ScannerViewModel) {
         viewModel.userNotification.value = null
     }
     val lang by viewModel.language.collectAsState()
+    var startupUpdate by remember { mutableStateOf<RemoteAppUpdate?>(null) }
+    LaunchedEffect(Unit) {
+        startupUpdate = AppUpdater.checkForUpdate()
+    }
 
     // Determine whether to show the bottom navigation bar
     val showBottomBar = currentScreen is Screen.Home ||
@@ -202,5 +210,13 @@ fun MainAppContent(viewModel: ScannerViewModel) {
                 is Screen.PageViewer -> com.example.ui.screens.PageViewerScreen(viewModel = viewModel)
             }
         }
+    }
+    startupUpdate?.let { upd ->
+        UpdateAvailableDialog(
+            context = toastCtx,
+            update = upd,
+            isHindi = lang == Language.HINDI,
+            onDismiss = { startupUpdate = null }
+        )
     }
 }

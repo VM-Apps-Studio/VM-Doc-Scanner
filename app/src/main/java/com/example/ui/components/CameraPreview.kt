@@ -309,14 +309,25 @@ fun CameraPreview(
                                     // the documentConfidence gate below. Remove if device test shows it worse.
                                     // v4.7: many candidate outlines, one judge (DocumentDetector). The old Otsu+Hough
                                     // detector is only used when OpenCV could not be loaded.
-                                    val legacy: List<CornerPoints> = if (ImageProcessor.cvReady()) emptyList<CornerPoints>()
-                                    else ImageProcessor.detectCornersLive(frame).let { if (it.second) listOf(it.first) else emptyList<CornerPoints>() }
-                                    val det = DocumentDetector.detect(frame, legacy)
+                                    // Smart Multi-Engine Fusion (v5.1.0): try OpenCV/DocumentDetector first;
+                                    // whenever it is missing or weak (< 0.52), also fuse the Otsu+Hough live detector
+                                    // so white-on-light and angled pages lock reliably without falling back to a box.
+                                    var det = DocumentDetector.detect(frame, emptyList())
+                                    if (det == null || det.second < 0.52f || !ImageProcessor.cvReady()) {
+                                        val legacy = ImageProcessor.detectCornersLive(frame)
+                                            .let { if (it.second) listOf(it.first) else emptyList() }
+                                        if (legacy.isNotEmpty()) {
+                                            val fused = DocumentDetector.detect(frame, legacy)
+                                            if (fused != null && (det == null || fused.second >= det.second)) {
+                                                det = fused
+                                            }
+                                        }
+                                    }
                                     val found = det?.first ?: CornerPoints.defaultFull()
                                     val conf = det?.second ?: 0f
-                                    val ok = det != null && conf >= 0.55f
-                                    // tolerant counter: one weak frame lowers the streak, it does not erase it
-                                    confStreak = if (ok && conf >= 0.70f) confStreak + 1 else maxOf(0, confStreak - 2)
+                                    val ok = det != null && conf >= 0.44f
+                                    // tolerant counter: one weak frame lowers the streak gently
+                                    confStreak = if (ok && conf >= 0.65f) confStreak + 1 else maxOf(0, confStreak - 1)
                                     val lvl = if (confStreak >= 6) 2 else if (confStreak >= 1) 1 else 0
                                     mainExecutor.execute { outlineLevel = lvl }
                                     if (debugOnState.value) {
@@ -362,8 +373,20 @@ fun CameraPreview(
                                         misses[0] = 0
                                         lastSeen = now
                                         val prev = previous
-                                        val smooth = if (prev != null && cornerDistance(prev, found) < 0.18f) {
-                                            blendCorners(prev, found, 0.65f)
+                                        val smooth = if (prev != null) {
+                                            val dist = cornerDistance(prev, found)
+                                            when {
+                                                // Dead-zone: ignore sub-pixel sensor jitter completely (zero wobble)
+                                                dist < 0.006f -> prev
+                                                // Calm hand-hold: silky heavy damping
+                                                dist < 0.018f -> blendCorners(prev, found, 0.16f)
+                                                // Slight tilt / adjustment: balanced smooth tracking
+                                                dist < 0.06f -> blendCorners(prev, found, 0.32f)
+                                                // Active camera move: snappy follow without lag
+                                                dist < 0.22f -> blendCorners(prev, found, 0.58f)
+                                                // New page / large pan: instant lock
+                                                else -> found
+                                            }
                                         } else found
                                         previous = smooth
                                         // Auto capture = page held still (~1 s) + sharp text + enough light + focus confirmed
@@ -442,7 +465,7 @@ fun CameraPreview(
                                         steadyRef = null
                                         mainExecutor.execute { steadyProgress = 0f }
                                         if (now - lastSeen >= 1500L) lastShotSig = null
-                                        if (misses[0] >= 3) {
+                                        if (misses[0] >= 8) {
                                             previous = null
                                             mainExecutor.execute { liveQuad = null; onLiveQuadState.value(null) }
                                         }

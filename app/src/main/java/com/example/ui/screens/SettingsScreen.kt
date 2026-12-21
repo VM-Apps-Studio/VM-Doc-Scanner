@@ -40,6 +40,11 @@ import com.example.processing.GallerySaver
 import com.example.ui.Screen
 import com.example.ui.components.*
 import com.example.ui.theme.AppAccent
+import com.example.update.AppUpdater
+import com.example.update.RemoteAppUpdate
+import com.example.update.UpdateAvailableDialog
+import androidx.compose.material.icons.rounded.SystemUpdate
+import android.widget.Toast
 import com.example.ui.viewmodel.ScannerViewModel
 import com.example.ui.viewmodel.ThemeMode
 import kotlinx.coroutines.launch
@@ -65,6 +70,8 @@ fun SettingsScreen(
     val isHindi = lang == Language.HINDI
 
     var showEraseConfirmDialog by remember { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<RemoteAppUpdate?>(null) }
 
     // Where exported files are saved
     var saveLocationText by remember { mutableStateOf(GallerySaver.describeLocation(context)) }
@@ -478,6 +485,71 @@ fun SettingsScreen(
                     )
                 }
 
+                // Check for Updates (UI Engine v2.0 tonal action row)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clickable(enabled = !checkingUpdate) {
+                            checkingUpdate = true
+                            coroutineScope.launch {
+                                val upd = AppUpdater.checkForUpdate()
+                                checkingUpdate = false
+                                if (upd != null) {
+                                    availableUpdate = upd
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        if (isHindi) "आप लेटेस्ट वर्ज़न (${BuildConfig.VERSION_NAME}) पर हैं"
+                                        else "Already on latest version (${BuildConfig.VERSION_NAME})",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("check_updates_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isHindi) "अपडेट जाँचें" else "Check for Updates",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isHindi) "वर्ज़न ${BuildConfig.VERSION_NAME}" else "Version ${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (checkingUpdate) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 // Erase All Data (borderless tonal destructive action)
                 TonalActionButton(
                     text = I18n.get("erase_all_data", lang),
@@ -491,6 +563,15 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    availableUpdate?.let { upd ->
+        UpdateAvailableDialog(
+            context = context,
+            update = upd,
+            isHindi = isHindi,
+            onDismiss = { availableUpdate = null }
+        )
     }
 
     if (showRenameAlbumDialog) {
