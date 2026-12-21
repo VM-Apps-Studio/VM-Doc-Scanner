@@ -47,7 +47,6 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.example.ui.theme.AppAccent
-import com.example.ui.theme.VmGlass
 
 /**
  * Bounded AutoFitText (UI Engine v2.0).
@@ -63,10 +62,9 @@ fun AutoFitText(
     style: TextStyle = LocalTextStyle.current,
     fontWeight: FontWeight? = null,
     textAlign: TextAlign? = null,
-    minScale: Float = 0.82f
+    minScale: Float = 0.86f
 ) {
     val baseSize = if (style.fontSize.isSpecified) style.fontSize else 14.sp
-    val baseLineHeight = if (style.lineHeight.isSpecified) style.lineHeight else (baseSize * 1.25f)
     var currentScale by remember(text, baseSize, minScale) { mutableFloatStateOf(1f) }
     var readyToDraw by remember(text, baseSize, minScale) { mutableStateOf(true) }
 
@@ -76,7 +74,6 @@ fun AutoFitText(
         color = color.copy(alpha = if (readyToDraw) color.alpha else 0f),
         style = style.copy(
             fontSize = baseSize * currentScale,
-            lineHeight = baseLineHeight * currentScale,
             fontWeight = fontWeight ?: style.fontWeight
         ),
         textAlign = textAlign,
@@ -326,17 +323,10 @@ fun <T> SegmentedControl(
     ) {
         items.forEach { (value, label) ->
             val isActive = value == selected
-            val activeBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
-            val activeBorder = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
             val pillBg by animateColorAsState(
-                targetValue = if (isActive) activeBg else Color.Transparent,
+                targetValue = if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f) else Color.Transparent,
                 animationSpec = tween(160),
                 label = "seg_bg"
-            )
-            val borderColor by animateColorAsState(
-                targetValue = if (isActive) activeBorder else Color.Transparent,
-                animationSpec = tween(160),
-                label = "seg_border"
             )
             val contentColor by animateColorAsState(
                 targetValue = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -349,7 +339,6 @@ fun <T> SegmentedControl(
                     .height(38.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(pillBg)
-                    .border(0.9.dp, borderColor, RoundedCornerShape(10.dp))
                     .clickable { onSelect(value) }
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
@@ -434,8 +423,7 @@ fun TonalDropdownMenu(
                 .heightIn(max = 420.dp)
                 .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f)),
             shape = shape,
-            color = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            border = VmGlass.borderStroke(MaterialTheme.colorScheme),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 0.dp
         ) {
             Column(
@@ -716,11 +704,6 @@ fun TonalSelectionRow(
                 .background(
                     if (selected) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.surfaceContainerHighest
-                )
-                .border(
-                    width = if (selected) 0.dp else 1.4.dp,
-                    color = if (selected) Color.Transparent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                    shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -771,7 +754,7 @@ fun TonalActionButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 42.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = CircleShape,
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = containerColor,
             contentColor = contentColor
@@ -801,22 +784,25 @@ fun DualToneSwatch(
     accent: AppAccent,
     selected: Boolean,
     onClick: () -> Unit,
+    label: String = "",
     modifier: Modifier = Modifier
 ) {
     val ringColor = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+    val labelColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(50.dp)
                 .clip(CircleShape)
-                .border(2.5.dp, ringColor, CircleShape)
-                .padding(3.dp),
+                .border(2.dp, ringColor, CircleShape)
+                .padding(if (selected) 4.dp else 2.dp),
             contentAlignment = Alignment.Center
         ) {
             if (accent == AppAccent.DYNAMIC) {
@@ -828,48 +814,38 @@ fun DualToneSwatch(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
+                        imageVector = if (selected) Icons.Rounded.Check else Icons.Rounded.AutoAwesome,
                         contentDescription = accent.labelEn,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             } else {
-                Canvas(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                ) {
-                    drawArc(
-                        color = accent.palette.swatchPrimary,
-                        startAngle = 90f,
-                        sweepAngle = 180f,
-                        useCenter = true
-                    )
-                    drawArc(
-                        color = accent.palette.swatchSecondary,
-                        startAngle = 270f,
-                        sweepAngle = 180f,
-                        useCenter = true
-                    )
-                }
-            }
-            if (selected && accent != AppAccent.DYNAMIC) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f)),
+                        .background(accent.palette.swatchPrimary),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(11.dp)
-                    )
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
+        }
+        if (label.isNotEmpty()) {
+            AutoFitText(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = labelColor
+            )
         }
     }
 }

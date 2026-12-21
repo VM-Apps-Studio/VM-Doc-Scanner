@@ -50,7 +50,6 @@ import com.example.ui.viewmodel.ScannerViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
-import com.example.ui.theme.VmGlass
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1068,8 +1067,8 @@ private fun SignaturePadDialog(
 
     toDelete?.let { f ->
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { toDelete = null },
             title = { Text(I18n.get("delete_signature_q", lang)) },
             confirmButton = {

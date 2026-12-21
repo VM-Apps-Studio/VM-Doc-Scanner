@@ -43,9 +43,6 @@ import com.example.ui.theme.AppAccent
 import com.example.ui.viewmodel.ScannerViewModel
 import com.example.ui.viewmodel.ThemeMode
 import kotlinx.coroutines.launch
-import com.example.ui.theme.VmGlass
-import com.example.ui.components.AppUpdateDialog
-import androidx.compose.material.icons.rounded.SystemUpdate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,7 +57,6 @@ fun SettingsScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val lang by viewModel.language.collectAsState()
-    val storageInfo by viewModel.storageInfo.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
     val accent by viewModel.accent.collectAsState()
     val amoledBlack by viewModel.amoledBlack.collectAsState()
@@ -69,7 +65,6 @@ fun SettingsScreen(
     val isHindi = lang == Language.HINDI
 
     var showEraseConfirmDialog by remember { mutableStateOf(false) }
-    var showUpdateDialog by remember { mutableStateOf(false) }
 
     // Where exported files are saved
     var saveLocationText by remember { mutableStateOf(GallerySaver.describeLocation(context)) }
@@ -111,7 +106,14 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold
                     )
                 },
-
+                navigationIcon = {
+                    IconButton(onClick = { viewModel.navigateBack() }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = I18n.get("back", lang)
+                        )
+                    }
+                }
             )
         }
     ) { padding ->
@@ -138,84 +140,142 @@ fun SettingsScreen(
                 )
             }
 
-            // --- GROUP 2: Appearance (6+1 Dynamic, AMOLED, Live Preview) ---
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SettingsSectionHeader(title = I18n.get("theme", lang))
+            // --- GROUP 2: Appearance (Unified card matching reference layout) ---
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsSectionHeader(title = if (isHindi) "दिखावट" else "Appearance")
 
-                SegmentedControl(
-                    items = listOf(
-                        ThemeMode.SYSTEM to I18n.get("theme_system", lang),
-                        ThemeMode.LIGHT to I18n.get("theme_light", lang),
-                        ThemeMode.DARK to I18n.get("theme_dark", lang)
-                    ),
-                    selected = themeMode,
-                    onSelect = { viewModel.setThemeMode(it) }
-                )
-
-                // 6 + 1 Dynamic Dual-Tone Swatches
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(22.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    // Theme Mode
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = if (isHindi) "थीम रंग" else "Accent Color",
-                            style = MaterialTheme.typography.titleSmall,
+                            text = if (isHindi) "थीम मोड" else "Theme Mode",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        SegmentedControl(
+                            items = listOf(
+                                ThemeMode.SYSTEM to I18n.get("theme_system", lang),
+                                ThemeMode.LIGHT to I18n.get("theme_light", lang),
+                                ThemeMode.DARK to I18n.get("theme_dark", lang)
+                            ),
+                            selected = themeMode,
+                            onSelect = { viewModel.setThemeMode(it) }
+                        )
+                    }
+
+                    // AMOLED Pure Black
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { viewModel.setAmoledBlack(!amoledBlack) }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isHindi) "AMOLED प्योर ब्लैक" else "AMOLED Pure Black",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isHindi) "डार्क मोड में शुद्ध काला बैकग्राउंड" else "Pure black surfaces in Dark mode",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        BorderlessSwitch(
+                            checked = amoledBlack,
+                            onCheckedChange = { viewModel.setAmoledBlack(it) }
+                        )
+                    }
+
+                    // Accent Color (3x2 grid + Dynamic option)
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (isHindi) accent.labelHi else accent.labelEn,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                text = if (isHindi) "थीम रंग" else "Accent Color",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
+                            // Optional Material You Dynamic pill
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (accent == AppAccent.DYNAMIC) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                    .clickable { viewModel.setAccent(AppAccent.DYNAMIC) }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (isHindi) AppAccent.DYNAMIC.labelHi else AppAccent.DYNAMIC.labelEn,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (accent == AppAccent.DYNAMIC) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        val solidAccents = listOf(
+                            AppAccent.BLUE, AppAccent.TEAL, AppAccent.GREEN,
+                            AppAccent.PURPLE, AppAccent.SAFFRON, AppAccent.ROSE
+                        )
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            solidAccents.take(3).forEach { opt ->
+                                DualToneSwatch(
+                                    accent = opt,
+                                    selected = accent == opt,
+                                    label = if (isHindi) opt.labelHi else opt.labelEn,
+                                    onClick = { viewModel.setAccent(opt) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            solidAccents.drop(3).forEach { opt ->
+                                DualToneSwatch(
+                                    accent = opt,
+                                    selected = accent == opt,
+                                    label = if (isHindi) opt.labelHi else opt.labelEn,
+                                    onClick = { viewModel.setAccent(opt) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppAccent.entries.forEach { option ->
-                            DualToneSwatch(
-                                accent = option,
-                                selected = accent == option,
-                                onClick = { viewModel.setAccent(option) }
-                            )
-                        }
+                    // Live Preview (true Light + Dark/AMOLED side-by-side)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = if (isHindi) "लाइव प्रीव्यू" else "Live Preview",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        ThemeLivePreview(
+                            isHindi = isHindi,
+                            accent = accent,
+                            amoledBlack = amoledBlack
+                        )
                     }
                 }
-
-                // Separate AMOLED Pure Black Switch
-                TonalSwitchRow(
-                    title = if (isHindi) "AMOLED प्योर ब्लैक" else "AMOLED Pure Black",
-                    subtitle = if (isHindi) "डार्क मोड में गहरा काला बैकग्राउंड" else "True black background in dark mode",
-                    checked = amoledBlack,
-                    onCheckedChange = { viewModel.setAmoledBlack(it) },
-                    icon = Icons.Rounded.Contrast,
-                    iconTint = MaterialTheme.colorScheme.primary
-                )
-
-                // Compact side-by-side Live Preview (~120dp height)
-                ThemeLivePreview(
-                    isHindi = isHindi,
-                    accent = accent,
-                    themeMode = themeMode
-                )
             }
 
             // --- GROUP 3: Scanning & Storage ---
@@ -266,8 +326,8 @@ fun SettingsScreen(
                         TonalActionButton(
                             text = I18n.get("change_folder", lang),
                             onClick = { folderPicker.launch(null) },
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.weight(1f).testTag("change_save_folder_btn")
                         )
                         if (hasCustomFolder) {
@@ -333,16 +393,6 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "${storageInfo.percent}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
@@ -428,92 +478,15 @@ fun SettingsScreen(
                     )
                 }
 
-                // Check for Updates — sleek compact settings row matching Storage Meter
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable { showUpdateDialog = true }
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SystemUpdate,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Text(
-                        text = I18n.get("check_for_updates", lang),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "v${BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                // Erase All My Data — calm, safe destructive settings row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable { showEraseConfirmDialog = true }
-                        .padding(horizontal = 14.dp, vertical = 14.dp)
-                        .testTag("erase_all_data_btn"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteForever,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Text(
-                        text = I18n.get("erase_all_data", lang),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-                    )
-                }
+                // Erase All Data (borderless tonal destructive action)
+                TonalActionButton(
+                    text = I18n.get("erase_all_data", lang),
+                    onClick = { showEraseConfirmDialog = true },
+                    icon = Icons.Rounded.DeleteForever,
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.fillMaxWidth().testTag("erase_all_data_btn")
+                )
             }
 
             Spacer(Modifier.height(12.dp))
@@ -522,9 +495,9 @@ fun SettingsScreen(
 
     if (showRenameAlbumDialog) {
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showRenameAlbumDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             title = { Text(I18n.get("rename_album", lang)) },
             text = {
                 SoftRenameTextField(
@@ -550,18 +523,11 @@ fun SettingsScreen(
         )
     }
 
-    if (showUpdateDialog) {
-        AppUpdateDialog(
-            lang = lang,
-            onDismiss = { showUpdateDialog = false }
-        )
-    }
-
     if (showEraseConfirmDialog) {
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showEraseConfirmDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             title = { Text(I18n.get("confirm_erase_title", lang)) },
             text = { Text(I18n.get("confirm_erase_desc", lang)) },
             confirmButton = {
@@ -598,146 +564,149 @@ fun SettingsScreen(
 private fun ThemeLivePreview(
     isHindi: Boolean,
     accent: AppAccent,
-    themeMode: ThemeMode
+    amoledBlack: Boolean
 ) {
-    val modeLabel = when (themeMode) {
-        ThemeMode.SYSTEM -> if (isHindi) "सिस्टम" else "System"
-        ThemeMode.LIGHT -> if (isHindi) "लाइट" else "Light"
-        ThemeMode.DARK -> if (isHindi) "डार्क" else "Dark"
-    }
-
+    val palette = accent.palette
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(118.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Left preview card: Mini document card + tonal chips
-        Column(
+        PreviewMiniCard(
+            modifier = Modifier.weight(1f),
+            title = if (isHindi) "लाइट" else "Light",
+            bgColor = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+            searchBg = androidx.compose.ui.graphics.Color(0xFFF1F4F9),
+            titleColor = palette.primaryLight,
+            textColor = androidx.compose.ui.graphics.Color(0xFF0F172A),
+            subTextColor = androidx.compose.ui.graphics.Color(0xFF475569),
+            pillBg = androidx.compose.ui.graphics.Color(0xFFF1F4F9),
+            pillText = androidx.compose.ui.graphics.Color(0xFF0F172A),
+            btnBg = palette.primaryLight,
+            btnText = palette.onPrimaryLight,
+            isHindi = isHindi
+        )
+        PreviewMiniCard(
+            modifier = Modifier.weight(1f),
+            title = if (isHindi) "डार्क" else "Dark",
+            bgColor = if (amoledBlack) androidx.compose.ui.graphics.Color(0xFF000000) else androidx.compose.ui.graphics.Color(0xFF0D1117),
+            searchBg = if (amoledBlack) androidx.compose.ui.graphics.Color(0xFF171A20) else androidx.compose.ui.graphics.Color(0xFF1E2633),
+            titleColor = palette.primaryDark,
+            textColor = androidx.compose.ui.graphics.Color(0xFFF1F5F9),
+            subTextColor = androidx.compose.ui.graphics.Color(0xFF94A3B8),
+            pillBg = if (amoledBlack) androidx.compose.ui.graphics.Color(0xFF171A20) else androidx.compose.ui.graphics.Color(0xFF1E2633),
+            pillText = androidx.compose.ui.graphics.Color(0xFFF1F5F9),
+            btnBg = palette.primaryDark,
+            btnText = palette.onPrimaryDark,
+            isHindi = isHindi
+        )
+    }
+}
+
+@Composable
+private fun PreviewMiniCard(
+    modifier: Modifier,
+    title: String,
+    bgColor: androidx.compose.ui.graphics.Color,
+    searchBg: androidx.compose.ui.graphics.Color,
+    titleColor: androidx.compose.ui.graphics.Color,
+    textColor: androidx.compose.ui.graphics.Color,
+    subTextColor: androidx.compose.ui.graphics.Color,
+    pillBg: androidx.compose.ui.graphics.Color,
+    pillText: androidx.compose.ui.graphics.Color,
+    btnBg: androidx.compose.ui.graphics.Color,
+    btnText: androidx.compose.ui.graphics.Color,
+    isHindi: Boolean
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(bgColor)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = titleColor
+        )
+        // Soft borderless search bar
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(18.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(searchBg)
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.BrightnessAuto,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null,
+                tint = subTextColor,
+                modifier = Modifier.size(14.dp)
+            )
+            AutoFitText(
+                text = if (isHindi) "खोजें..." else "Search files...",
+                style = MaterialTheme.typography.labelSmall,
+                color = subTextColor
+            )
+        }
+        // Folder preview row
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.FolderOpen,
+                contentDescription = null,
+                tint = titleColor,
+                modifier = Modifier.size(20.dp)
+            )
+            Column {
                 AutoFitText(
-                    text = if (isHindi) "लाइव प्रीव्यू" else "Live Preview",
+                    text = if (isHindi) "स्कैन फ़ाइलें" else "Documents",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = textColor
                 )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.85f)
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                AutoFitText(
+                    text = if (isHindi) "24 आइटम" else "24 items",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subTextColor
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.55f)
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f))
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    AutoFitText(
-                        text = if (isHindi) accent.labelHi else accent.labelEn,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    AutoFitText(
-                        text = modeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
         }
-
-        // Right preview card: Accent button + surfaceContainer contrast swatch
-        Column(
-            modifier = Modifier
-                .weight(0.9f)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(18.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+        // Borderless tonal pill + solid accent pill button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(pillBg)
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "PDF",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = pillText
                 )
-                Box(
-                    modifier = Modifier
-                        .size(width = 28.dp, height = 16.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .padding(2.dp),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onPrimary)
-                    )
-                }
             }
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(MaterialTheme.colorScheme.primary),
+                    .clip(CircleShape)
+                    .background(btnBg)
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center
             ) {
-                AutoFitText(
-                    text = if (isHindi) "स्कैन करें" else "Scan Doc",
+                Text(
+                    text = if (isHindi) "खोलें" else "Open",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimary
+                    fontWeight = FontWeight.SemiBold,
+                    color = btnText
                 )
             }
         }

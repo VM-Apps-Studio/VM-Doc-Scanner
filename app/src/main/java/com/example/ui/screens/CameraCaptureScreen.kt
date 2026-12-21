@@ -47,7 +47,6 @@ import com.example.ui.viewmodel.ScannerViewModel
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
-import com.example.ui.theme.VmGlass
 
 @Composable
 fun CameraCaptureScreen(
@@ -402,8 +401,8 @@ fun CameraCaptureScreen(
     // Leave Batch Confirmation Dialog
     if (showLeaveConfirmDialog) {
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { showLeaveConfirmDialog = false },
             title = { Text(I18n.get("confirm", lang)) },
             text = { Text(I18n.get("confirm_leave_batch", lang)) },

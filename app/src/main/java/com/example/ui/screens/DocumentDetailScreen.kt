@@ -37,7 +37,6 @@ import com.example.ui.viewmodel.ScannerViewModel
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.io.File
-import com.example.ui.theme.VmGlass
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -424,8 +423,8 @@ fun DocumentDetailScreen(
     // Delete selected pages
     if (showDeleteSelectedDialog) {
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { showDeleteSelectedDialog = false },
             title = { Text(I18n.get("delete_page_title", lang)) },
             text = { Text(I18n.get("delete_selected_confirm", lang, selectedIds.size)) },
@@ -447,8 +446,8 @@ fun DocumentDetailScreen(
     // Rename Dialog
     if (isEditingName) {
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { isEditingName = false },
             title = { Text(I18n.get("rename", lang)) },
             text = {
@@ -480,8 +479,8 @@ fun DocumentDetailScreen(
     // Delete single page confirmation
     pageToDelete?.let { p ->
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { pageToDelete = null },
             title = { Text(I18n.get("delete_page_title", lang)) },
             text = { Text(I18n.get("delete_page_confirm", lang)) },
@@ -503,8 +502,8 @@ fun DocumentDetailScreen(
     // Delete Confirm Dialog
     if (showDeleteConfirmDialog && currentDoc != null) {
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { showDeleteConfirmDialog = false },
             title = { Text(I18n.get("delete_doc", lang)) },
             text = { Text(I18n.get("confirm_delete_doc", lang)) },
@@ -530,8 +529,8 @@ fun DocumentDetailScreen(
     // Folder Selector Dialog
     if (showFolderDialog && currentDoc != null) {
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { showFolderDialog = false },
             title = { Text(I18n.get("folder", lang)) },
             text = {
@@ -565,8 +564,8 @@ fun DocumentDetailScreen(
     // Tag Selector Dialog
     if (showTagDialog && currentDoc != null) {
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { showTagDialog = false },
             title = { Text(I18n.get("tags", lang)) },
             text = {

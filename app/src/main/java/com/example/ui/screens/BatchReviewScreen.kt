@@ -62,7 +62,6 @@ import com.example.ui.Screen
 import com.example.ui.viewmodel.BatchCaptureItem
 import com.example.ui.viewmodel.ScannerViewModel
 import kotlinx.coroutines.launch
-import com.example.ui.theme.VmGlass
 
 /**
  * Filter screen for a freshly scanned batch (OKEN style): the cropped + filtered page large in a pager,
@@ -134,9 +133,11 @@ fun BatchReviewScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         containerColor = Color(0xFF1E1E1E),
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Black, titleContentColor = Color.White),
                 navigationIcon = {
                     IconButton(onClick = { viewModel.navigateBack() }) {
@@ -276,8 +277,6 @@ fun BatchReviewScreen(
         }
         if (askEdges) {
             AlertDialog(
-                containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-                shape = RoundedCornerShape(24.dp),
                 onDismissRequest = { askEdges = false },
                 title = { Text(I18n.get("edges_check_title", lang)) },
                 text = { Text(I18n.get("edges_check_msg", lang)) },

@@ -45,8 +45,6 @@ import com.example.ui.viewmodel.SortOption
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.io.File
-import com.example.ui.theme.VmGlass
-import androidx.compose.material3.HorizontalDivider
 
 /** What a confirmation dialog is about to delete. */
 private sealed class PendingDelete {
@@ -265,7 +263,36 @@ fun LibraryScreen(
                             showSearch = !showSearch
                             if (!showSearch) viewModel.searchQuery.value = ""
                         }) { Icon(Icons.Default.Search, contentDescription = I18n.get("search_hint", lang)) }
-
+                        IconButton(
+                            onClick = {
+                                askName(I18n.get("create_folder", lang), "") { name ->
+                                    coroutineScope.launch { viewModel.repository.createFolder(name) }
+                                }
+                            },
+                            modifier = Modifier.testTag("new_folder_btn")
+                        ) { Icon(Icons.Default.CreateNewFolder, contentDescription = I18n.get("create_folder", lang)) }
+                        Box {
+                            IconButton(onClick = { sortMenuOpen = true }) { Icon(Icons.Default.Sort, contentDescription = I18n.get("sort", lang)) }
+                            TonalDropdownMenu(
+                                expanded = sortMenuOpen,
+                                onDismissRequest = { sortMenuOpen = false },
+                                alignEnd = true,
+                                width = 228.dp
+                            ) {
+                                listOf(
+                                    Triple(SortOption.DATE, I18n.get("sort_date", lang), Icons.Default.Schedule),
+                                    Triple(SortOption.NAME, I18n.get("sort_name", lang), Icons.Default.SortByAlpha),
+                                    Triple(SortOption.SIZE, I18n.get("sort_pages", lang), Icons.Default.Description)
+                                ).forEach { (opt, label, ic) ->
+                                    TonalDropdownMenuItem(
+                                        text = label,
+                                        icon = ic,
+                                        selected = sortOption == opt,
+                                        onClick = { viewModel.sortOption.value = opt; sortMenuOpen = false }
+                                    )
+                                }
+                            }
+                        }
                         IconButton(onClick = { viewModel.setLibraryGridView(!isGrid) }, modifier = Modifier.testTag("view_toggle_btn")) {
                             Icon(
                                 if (isGrid) Icons.Default.ViewList else Icons.Default.GridView,
@@ -280,19 +307,6 @@ fun LibraryScreen(
                                 alignEnd = true,
                                 width = 236.dp
                             ) {
-                                listOf(
-                                    Triple(SortOption.DATE, I18n.get("sort_date", lang), Icons.Default.Schedule),
-                                    Triple(SortOption.NAME, I18n.get("sort_name", lang), Icons.Default.SortByAlpha),
-                                    Triple(SortOption.SIZE, I18n.get("sort_pages", lang), Icons.Default.Description)
-                                ).forEach { (opt, label, ic) ->
-                                    TonalDropdownMenuItem(
-                                        text = label,
-                                        icon = ic,
-                                        selected = sortOption == opt,
-                                        onClick = { viewModel.sortOption.value = opt; overflowOpen = false }
-                                    )
-                                }
-                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                 TonalDropdownMenuItem(
                                     text = I18n.get("select_docs", lang),
                                     icon = Icons.Default.CheckCircleOutline,
@@ -400,7 +414,7 @@ fun LibraryScreen(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = if (isGrid) GridCells.Adaptive(minSize = 156.dp) else GridCells.Fixed(1),
+                    columns = if (isGrid) GridCells.Adaptive(minSize = 108.dp) else GridCells.Fixed(1),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -451,8 +465,8 @@ fun LibraryScreen(
 
     nameDialogTitle?.let { title ->
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { nameDialogTitle = null },
             title = { Text(title) },
             text = {
@@ -476,8 +490,8 @@ fun LibraryScreen(
 
     folderOptions?.let { f ->
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { folderOptions = null },
             icon = { Icon(Icons.Default.Folder, null, tint = AmberFolderTint) },
             title = { Text(f.name) },
@@ -509,8 +523,8 @@ fun LibraryScreen(
 
     tagOptions?.let { t ->
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { tagOptions = null },
             icon = { Icon(Icons.Default.Label, null) },
             title = { Text("#${t.name}") },
@@ -543,8 +557,8 @@ fun LibraryScreen(
             is PendingDelete.Docs -> I18n.get("delete_doc", lang) to I18n.get("delete_docs_msg", lang, pd.docs.size)
         }
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { pendingDelete = null },
             icon = { Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(title) },
@@ -578,8 +592,8 @@ fun LibraryScreen(
 
     if (showMoveDialog) {
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { showMoveDialog = false },
             title = { Text(I18n.get("move_to_folder", lang)) },
             text = {
@@ -622,8 +636,8 @@ fun LibraryScreen(
 
     if (showTagAssignDialog) {
         AlertDialog(
-            containerColor = VmGlass.surfaceColor(MaterialTheme.colorScheme),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(22.dp),
             onDismissRequest = { showTagAssignDialog = false },
             title = { Text(I18n.get("add_tag_to_selected", lang)) },
             text = {
@@ -757,7 +771,7 @@ private fun DocTile(
     if (isGrid) {
         Card(
             shape = shape,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -783,28 +797,18 @@ private fun DocTile(
                     }
                     SelectMark(Modifier.align(Alignment.TopEnd).padding(4.dp))
                 }
-                Column(
-                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
                     Text(
                         doc.name,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val meta = if (pageCount > 0) {
-                        "${I18n.get("pages_count", lang, pageCount)} • ${I18n.formatDate(doc.updatedAt, lang)}"
-                    } else {
-                        I18n.formatDate(doc.updatedAt, lang)
-                    }
                     Text(
-                        meta,
+                        I18n.formatDate(doc.updatedAt, lang),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -812,7 +816,7 @@ private fun DocTile(
     } else {
         Card(
             shape = shape,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier
                 .fillMaxWidth()
