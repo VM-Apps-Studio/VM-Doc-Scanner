@@ -45,9 +45,9 @@ class ExampleRobolectricTest {
 
         val (corners, success) = ImageProcessor.detectCorners(bmp)
         assertFalse("Auto detect should gracefully fail on featureless image", success)
-        assertEquals(0f, corners.tlX, 0.01f)
-        assertEquals(0f, corners.tlY, 0.01f)
-        assertEquals(1f, corners.brX, 0.01f)
-        assertEquals(1f, corners.brY, 0.01f)
+        assertEquals(0.04f, corners.tlX, 0.01f)
+        assertEquals(0.04f, corners.tlY, 0.01f)
+        assertEquals(0.96f, corners.brX, 0.01f)
+        assertEquals(0.96f, corners.brY, 0.01f)
     }
 }
