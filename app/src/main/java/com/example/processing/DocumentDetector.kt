@@ -80,6 +80,24 @@ object DocumentDetector {
         (q[6] / w).coerceIn(0f, 1f), (q[7] / h).coerceIn(0f, 1f)
     )
 
+    /** Smooth stickiness bonus (0..0.08) for candidates matching the already-locked quad. */
+    private fun proximityBonus(prevPx: FloatArray, candPx: FloatArray, w: Int, h: Int): Float {
+        val invW = 1f / max(1, w)
+        val invH = 1f / max(1, h)
+        var maxDist = 0f
+        for (i in 0 until 4) {
+            val dx = abs(prevPx[2 * i] - candPx[2 * i]) * invW
+            val dy = abs(prevPx[2 * i + 1] - candPx[2 * i + 1]) * invH
+            val d = max(dx, dy)
+            if (d > maxDist) maxDist = d
+        }
+        return when {
+            maxDist <= 0.06f -> 0.08f
+            maxDist >= 0.16f -> 0f
+            else -> 0.08f * (1f - (maxDist - 0.06f) / 0.10f)
+        }
+    }
+
     private fun workCopy(bitmap: Bitmap): Pair<Bitmap, Boolean> {
         val sc = min(1f, WORK.toFloat() / max(bitmap.width, bitmap.height))
         var bmp = if (sc < 1f) {
@@ -104,26 +122,37 @@ object DocumentDetector {
      * [extras] = outlines from other detectors (normalised); they are judged by the same score.
      * Reading the score: >= 0.70 trustworthy (auto-capture), 0.55-0.70 probably a page, < 0.50 not a page.
      */
-    fun detect(bitmap: Bitmap, extras: List<CornerPoints> = emptyList()): Pair<CornerPoints, Float>? {
+    fun detect(
+        bitmap: Bitmap,
+        extras: List<CornerPoints> = emptyList(),
+        prevHint: CornerPoints? = null
+    ): Pair<CornerPoints, Float>? {
         var owned: Bitmap? = null
         try {
             val (bmp, own) = workCopy(bitmap)
             if (own) owned = bmp
             val scene = buildScene(bmp)
             val cands = ArrayList<FloatArray>()
+            val prevPx = prevHint?.let { toPx(it, scene.w, scene.h) }
+            if (prevPx != null) cands.add(prevPx)
             for (e in extras) cands.add(toPx(e, scene.w, scene.h))
             if (ImageProcessor.cvReady()) cands.addAll(cvCandidates(bmp, scene))
             if (cands.isEmpty()) return null
             var best: FloatArray? = null
-            var bestScore = 0f
+            var bestRawScore = 0f
+            var bestRankScore = 0f
             for (q in cands) {
-                val s = score(scene, q)
-                if (s > bestScore) { bestScore = s; best = q }
+                val raw = score(scene, q)
+                // Temporal hysteresis: slightly favour candidates anchored on the currently locked object
+                // so minor lighting/glare shifts cannot steal the box away from a real document.
+                val bonus = if (prevPx != null) proximityBonus(prevPx, q, scene.w, scene.h) else 0f
+                val rank = raw + bonus
+                if (rank > bestRankScore) { bestRankScore = rank; bestRawScore = raw; best = q }
             }
-            if (best == null || bestScore <= 0.2f) return null
-            val polished = polish(scene, best, bestScore)
-            // the score returned is the one BEFORE polishing (polish may only improve geometry)
-            return Pair(toNorm(polished, scene.w, scene.h), bestScore)
+            if (best == null || bestRawScore <= 0.2f) return null
+            val polished = polish(scene, best, bestRawScore)
+            // the score returned is the raw geometric/edge score BEFORE polishing & hysteresis bonus
+            return Pair(toNorm(polished, scene.w, scene.h), bestRawScore)
         } catch (e: Throwable) {
             e.printStackTrace()
             return null
@@ -208,18 +237,35 @@ object DocumentDetector {
             val fa = (scene.w * scene.h).toDouble()
             val gray = m(); Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
             val blur = m(); Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
+
+            // Illumination-invariant normalization (CamScanner style):
+            // 1) CLAHE flattens harsh shadows and bright lamp glare locally.
+            // 2) Divide by wide Gaussian background removes lighting gradients across the desk.
+            val claheMat = m()
+            val clahe = Imgproc.createCLAHE(2.0, Size(8.0, 8.0))
+            clahe.apply(blur, claheMat)
+
+            val bg = m()
+            Imgproc.GaussianBlur(blur, bg, Size(31.0, 31.0), 0.0)
+            val normGray = m()
+            Core.divide(blur, bg, normGray, 200.0)
+            Imgproc.GaussianBlur(normGray, normGray, Size(5.0, 5.0), 0.0)
+
             val rgb = m(); Imgproc.cvtColor(rgba, rgb, Imgproc.COLOR_RGBA2RGB)
             val hsv = m(); Imgproc.cvtColor(rgb, hsv, Imgproc.COLOR_RGB2HSV)
             val sat = m(); Core.extractChannel(hsv, sat, 1)
             Imgproc.GaussianBlur(sat, sat, Size(5.0, 5.0), 0.0)
-            val eSat = m(); Imgproc.Canny(sat, eSat, 30.0, 90.0)
+            val eSat = m(); Imgproc.Canny(sat, eSat, 35.0, 100.0)
 
-            // (1) Canny with thresholds taken from the scene brightness, outlines closed into loops
-            val med = scene.median.toDouble()
-            for ((loF, hiF) in listOf(0.5 to 1.2, 0.9 to 1.8)) {
-                val lo = max(10.0, loF * med * 0.6)
-                val hi = max(30.0, hiF * med * 0.9)
-                val e1 = m(); Imgproc.Canny(blur, e1, lo, hi)
+            // (1) Stabilized Canny on illumination-normalized + CLAHE images
+            // Fixed clamped threshold bands prevent sudden light changes from shifting edge maps.
+            val medClamped = scene.median.toDouble().coerceIn(75.0, 175.0)
+            val passInputs = listOf(
+                Triple(claheMat, max(32.0, medClamped * 0.36), max(88.0, medClamped * 0.90)),
+                Triple(normGray, 35.0, 105.0)
+            )
+            for ((srcMat, lo, hi) in passInputs) {
+                val e1 = m(); Imgproc.Canny(srcMat, e1, lo, hi)
                 val e = m(); Core.bitwise_or(e1, eSat, e)
                 for (kk in intArrayOf(3, 7)) {
                     val closed = m(); Imgproc.morphologyEx(e, closed, Imgproc.MORPH_CLOSE, kernel(kk))
@@ -387,8 +433,8 @@ object DocumentDetector {
             if (c >= 0f) c else c * 2f
         }
         val size = if (area in 0.25f..0.92f) 1f else 0.7f
-        val bright = ((inL - 90f) / 60f).coerceIn(0f, 1f)   // a sheet is rarely dark
-        var total = (0.34f * edge + 0.26f * contrast + 0.10f * uni + 0.18f * shape + 0.12f * bright) * size
+        val bright = ((inL - 80f) / 80f).coerceIn(0f, 1f)   // gentle prior; glare must not win over edges
+        var total = (0.42f * edge + 0.22f * contrast + 0.08f * uni + 0.22f * shape + 0.06f * bright) * size
         var touching = 0
         for (i in 0 until 4) {
             if (xs[i] < 0.01f * w || xs[i] > 0.99f * w || ys[i] < 0.01f * h || ys[i] > 0.99f * h) touching++

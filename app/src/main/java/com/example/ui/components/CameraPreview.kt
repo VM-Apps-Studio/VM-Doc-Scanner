@@ -29,6 +29,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -261,6 +262,9 @@ fun CameraPreview(
                         val lastRun = longArrayOf(0L)
                         val misses = intArrayOf(0)
                         var previous: CornerPoints? = null
+                        // Hysteresis lock buffer: a distant candidate must repeat before replacing a locked page
+                        var pendingQuad: CornerPoints? = null
+                        var pendingCount = 0
                         val mainExecutor = ContextCompat.getMainExecutor(ctx)
                         // Auto capture state (analysis thread)
                         var steadyRef: CornerPoints? = null
@@ -312,12 +316,12 @@ fun CameraPreview(
                                     // Smart Multi-Engine Fusion (v5.1.0): try OpenCV/DocumentDetector first;
                                     // whenever it is missing or weak (< 0.52), also fuse the Otsu+Hough live detector
                                     // so white-on-light and angled pages lock reliably without falling back to a box.
-                                    var det = DocumentDetector.detect(frame, emptyList())
+                                    var det = DocumentDetector.detect(frame, emptyList(), previous)
                                     if (det == null || det.second < 0.52f || !ImageProcessor.cvReady()) {
                                         val legacy = ImageProcessor.detectCornersLive(frame)
                                             .let { if (it.second) listOf(it.first) else emptyList() }
                                         if (legacy.isNotEmpty()) {
-                                            val fused = DocumentDetector.detect(frame, legacy)
+                                            val fused = DocumentDetector.detect(frame, legacy, previous)
                                             if (fused != null && (det == null || fused.second >= det.second)) {
                                                 det = fused
                                             }
@@ -373,21 +377,56 @@ fun CameraPreview(
                                         misses[0] = 0
                                         lastSeen = now
                                         val prev = previous
+                                        val gyroNow = phoneMotion.get()
+                                        val phoneHeldStill = gyroNow < 0.12f
                                         val smooth = if (prev != null) {
                                             val dist = cornerDistance(prev, found)
-                                            when {
-                                                // Dead-zone: ignore sub-pixel sensor jitter completely (zero wobble)
-                                                dist < 0.006f -> prev
-                                                // Calm hand-hold: silky heavy damping
-                                                dist < 0.018f -> blendCorners(prev, found, 0.16f)
-                                                // Slight tilt / adjustment: balanced smooth tracking
-                                                dist < 0.06f -> blendCorners(prev, found, 0.32f)
-                                                // Active camera move: snappy follow without lag
-                                                dist < 0.22f -> blendCorners(prev, found, 0.58f)
-                                                // New page / large pan: instant lock
-                                                else -> found
+                                            if (dist >= 0.14f) {
+                                                // CamScanner-style hysteresis lock: NEVER teleport on a single glare frame.
+                                                // A distant candidate must repeat stably across frames before breaking lock.
+                                                val pQ = pendingQuad
+                                                if (pQ != null && cornerDistance(pQ, found) < 0.08f) {
+                                                    pendingCount++
+                                                } else {
+                                                    pendingQuad = found
+                                                    pendingCount = 1
+                                                }
+                                                val needed = if (gyroNow >= 0.25f) 2 else 3
+                                                if (pendingCount >= needed && conf >= 0.54f) {
+                                                    pendingQuad = null
+                                                    pendingCount = 0
+                                                    blendCorners(prev, found, 0.65f)
+                                                } else {
+                                                    // Ignore transient light/shadow jump; keep rock-steady lock
+                                                    prev
+                                                }
+                                            } else {
+                                                pendingQuad = null
+                                                pendingCount = 0
+                                                if (phoneHeldStill) {
+                                                    // Phone is steady on desk/in hand: paper cannot physically jump with light!
+                                                    val rawBlend = when {
+                                                        dist < 0.012f -> prev
+                                                        dist < 0.035f -> blendCorners(prev, found, 0.08f)
+                                                        dist < 0.08f -> blendCorners(prev, found, 0.18f)
+                                                        else -> blendCorners(prev, found, 0.28f)
+                                                    }
+                                                    clampCornerStep(prev, rawBlend, 0.025f)
+                                                } else {
+                                                    // User is moving/tilting phone: smooth responsive follow
+                                                    when {
+                                                        dist < 0.005f -> prev
+                                                        dist < 0.02f -> blendCorners(prev, found, 0.24f)
+                                                        dist < 0.07f -> blendCorners(prev, found, 0.42f)
+                                                        else -> blendCorners(prev, found, 0.62f)
+                                                    }
+                                                }
                                             }
-                                        } else found
+                                        } else {
+                                            pendingQuad = null
+                                            pendingCount = 0
+                                            found
+                                        }
                                         previous = smooth
                                         // Auto capture = page held still (~1 s) + sharp text + enough light + focus confirmed
                                         if (resetSteady.getAndSet(false)) steadyRef = null
@@ -465,8 +504,10 @@ fun CameraPreview(
                                         steadyRef = null
                                         mainExecutor.execute { steadyProgress = 0f }
                                         if (now - lastSeen >= 1500L) lastShotSig = null
-                                        if (misses[0] >= 8) {
+                                        if (misses[0] >= 10) {
                                             previous = null
+                                            pendingQuad = null
+                                            pendingCount = 0
                                             mainExecutor.execute { liveQuad = null; onLiveQuadState.value(null) }
                                         }
                                     }
@@ -546,6 +587,18 @@ fun CameraPreview(
             )
         }
 
+        // Silky 60 FPS interpolation between analysis frames (CamScanner-style gliding outline)
+        val rawC = liveQuad?.corners
+        val animSpec = tween<Float>(durationMillis = 150, easing = FastOutSlowInEasing)
+        val aTlX by animateFloatAsState(rawC?.tlX ?: 0.04f, animSpec, label = "tlX")
+        val aTlY by animateFloatAsState(rawC?.tlY ?: 0.04f, animSpec, label = "tlY")
+        val aTrX by animateFloatAsState(rawC?.trX ?: 0.96f, animSpec, label = "trX")
+        val aTrY by animateFloatAsState(rawC?.trY ?: 0.04f, animSpec, label = "trY")
+        val aBrX by animateFloatAsState(rawC?.brX ?: 0.96f, animSpec, label = "brX")
+        val aBrY by animateFloatAsState(rawC?.brY ?: 0.96f, animSpec, label = "brY")
+        val aBlX by animateFloatAsState(rawC?.blX ?: 0.04f, animSpec, label = "blX")
+        val aBlY by animateFloatAsState(rawC?.blY ?: 0.96f, animSpec, label = "blY")
+
         // Live outline that follows the paper's real edges (no fixed frame)
         Canvas(modifier = Modifier.fillMaxSize()) {
             val canvasW = size.width
@@ -560,12 +613,11 @@ fun CameraPreview(
                 fun px(nx: Float) = dx + nx * quad.frameW * s
                 fun py(ny: Float) = dy + ny * quad.frameH * s
 
-                val c = quad.corners
                 val pts = listOf(
-                    Offset(px(c.tlX), py(c.tlY)),
-                    Offset(px(c.trX), py(c.trY)),
-                    Offset(px(c.brX), py(c.brY)),
-                    Offset(px(c.blX), py(c.blY))
+                    Offset(px(aTlX), py(aTlY)),
+                    Offset(px(aTrX), py(aTrY)),
+                    Offset(px(aBrX), py(aBrY)),
+                    Offset(px(aBlX), py(aBlY))
                 )
                 val path = Path().apply {
                     moveTo(pts[0].x, pts[0].y)
@@ -636,6 +688,16 @@ private fun blendCorners(old: CornerPoints, new: CornerPoints, newWeight: Float)
     val o = old.toNormalizedArray()
     val n = new.toNormalizedArray()
     val r = FloatArray(8) { o[it] * (1f - newWeight) + n[it] * newWeight }
+    return CornerPoints(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7])
+}
+
+private fun clampCornerStep(old: CornerPoints, target: CornerPoints, maxStep: Float): CornerPoints {
+    val o = old.toNormalizedArray()
+    val t = target.toNormalizedArray()
+    val r = FloatArray(8) { i ->
+        val d = t[i] - o[i]
+        o[i] + d.coerceIn(-maxStep, maxStep)
+    }
     return CornerPoints(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7])
 }
 
