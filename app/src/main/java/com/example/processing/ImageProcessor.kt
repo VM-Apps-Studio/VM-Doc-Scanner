@@ -251,7 +251,7 @@ object ImageProcessor {
         if (rawW > ow * 0.25 && rawH > oh * 0.25) {
             val cx = (sx[0] + sx[1] + sx[2] + sx[3]) * 0.25
             val cy = (sy[0] + sy[1] + sy[2] + sy[3]) * 0.25
-            val insetScale = 0.988 // trims ~1.2% per edge
+            val insetScale = 0.992 // trims ~1.2% per edge
             for (i in 0 until 4) {
                 sx[i] = cx + (sx[i] - cx) * insetScale
                 sy[i] = cy + (sy[i] - cy) * insetScale
@@ -298,8 +298,8 @@ object ImageProcessor {
                     val cx = (sx[0] + sx[1] + sx[2] + sx[3]) * 0.25
                     val cy = (sy[0] + sy[1] + sy[2] + sy[3]) * 0.25
                     for (i in 0 until 4) {
-                        sx[i] = cx + (sx[i] - cx) * 0.988
-                        sy[i] = cy + (sy[i] - cy) * 0.988
+                        sx[i] = cx + (sx[i] - cx) * 0.992
+                        sy[i] = cy + (sy[i] - cy) * 0.992
                     }
                 }
             }
@@ -439,6 +439,7 @@ object ImageProcessor {
     fun cvReady(): Boolean {
         if (cvState == 0) {
             cvState = try { if (org.opencv.android.OpenCVLoader.initLocal()) 1 else -1 } catch (e: Throwable) { -1 }
+            android.util.Log.w("VMScan", "OpenCV ready=" + (cvState == 1))
         }
         return cvState == 1
     }
@@ -1560,122 +1561,88 @@ object ImageProcessor {
             val argb = if (src.config == Bitmap.Config.ARGB_8888) src else src.copy(Bitmap.Config.ARGB_8888, false)
             val ownsArgb = argb !== src
             try {
-                val rgba = m()
-                org.opencv.android.Utils.bitmapToMat(argb, rgba)
-                val rgb = m()
-                org.opencv.imgproc.Imgproc.cvtColor(rgba, rgb, org.opencv.imgproc.Imgproc.COLOR_RGBA2RGB)
-                val lab = m()
-                org.opencv.imgproc.Imgproc.cvtColor(rgb, lab, org.opencv.imgproc.Imgproc.COLOR_RGB2Lab)
+                val rgba = m(); org.opencv.android.Utils.bitmapToMat(argb, rgba)
+                val rgb = m(); org.opencv.imgproc.Imgproc.cvtColor(rgba, rgb, org.opencv.imgproc.Imgproc.COLOR_RGBA2RGB)
+                val lab = m(); org.opencv.imgproc.Imgproc.cvtColor(rgb, lab, org.opencv.imgproc.Imgproc.COLOR_RGB2Lab)
+                val ch = ArrayList<org.opencv.core.Mat>(); org.opencv.core.Core.split(lab, ch); mats.addAll(ch)
+                val lCh = ch[0]; val aCh = ch[1]; val bCh = ch[2]
+                val side = max(w, h)
 
-                val ch = ArrayList<org.opencv.core.Mat>()
-                org.opencv.core.Core.split(lab, ch)
-                mats.addAll(ch)
-                val lCh = ch[0]
-                val aCh = ch[1]
-                val bCh = ch[2]
-
-                // (1) Higher-res illumination map (~720 px) via elliptical MORPH_CLOSE + GaussianBlur
-                val scale = min(1.0, 720.0 / max(w, h))
-                val sw = max(32, (w * scale).toInt())
-                val sh = max(32, (h * scale).toInt())
+                // (1) High-res (~1000 px) shadow-edge-preserving illumination map: dilate -> medianBlur -> gaussian -> INTER_CUBIC
+                val sc = min(1.0, 1000.0 / side)
+                val sw = max(32, (w * sc).toInt()); val sh = max(32, (h * sc).toInt())
                 val lSmall = m()
                 org.opencv.imgproc.Imgproc.resize(lCh, lSmall, org.opencv.core.Size(sw.toDouble(), sh.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_AREA)
-                val kSize = if (isRemoveShadow) 35.0 else 29.0
-                val kElem = org.opencv.imgproc.Imgproc.getStructuringElement(
-                    org.opencv.imgproc.Imgproc.MORPH_ELLIPSE,
-                    org.opencv.core.Size(kSize, kSize)
-                )
-                mats.add(kElem)
-                val bgSmall = m()
-                org.opencv.imgproc.Imgproc.morphologyEx(lSmall, bgSmall, org.opencv.imgproc.Imgproc.MORPH_CLOSE, kElem)
-                org.opencv.imgproc.Imgproc.GaussianBlur(bgSmall, bgSmall, org.opencv.core.Size(19.0, 19.0), 0.0)
+                var k = max(9, (0.012 * max(sw, sh)).toInt()); if (k % 2 == 0) k += 1
+                val kEl = org.opencv.imgproc.Imgproc.getStructuringElement(org.opencv.imgproc.Imgproc.MORPH_ELLIPSE, org.opencv.core.Size(k.toDouble(), k.toDouble()))
+                mats.add(kEl)
+                val bgS = m()
+                org.opencv.imgproc.Imgproc.dilate(lSmall, bgS, kEl)
+                org.opencv.imgproc.Imgproc.medianBlur(bgS, bgS, 21)
+                org.opencv.imgproc.Imgproc.GaussianBlur(bgS, bgS, org.opencv.core.Size(0.0, 0.0), 3.0)
                 val bgFull = m()
-                org.opencv.imgproc.Imgproc.resize(bgSmall, bgFull, org.opencv.core.Size(w.toDouble(), h.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_LINEAR)
+                org.opencv.imgproc.Imgproc.resize(bgS, bgFull, org.opencv.core.Size(w.toDouble(), h.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_CUBIC)
+                val bgSafe = m(); org.opencv.core.Core.max(bgFull, org.opencv.core.Scalar(35.0), bgSafe)
+                val lFlat = m(); org.opencv.core.Core.divide(lCh, bgSafe, lFlat, 255.0)
 
-                // (2) Flatten illumination: L_flat = clamp(L / max(B_L, 40) * 255)
-                val bgSafe = m()
-                org.opencv.core.Core.max(bgFull, org.opencv.core.Scalar(40.0), bgSafe)
-                val lFlat = m()
-                org.opencv.core.Core.divide(lCh, bgSafe, lFlat, 255.0)
+                // (2) Fast edge-preserving bilateral denoise BEFORE tone stretching (keeps speed snappy vs NLMeans)
+                val lDen = m()
+                org.opencv.imgproc.Imgproc.bilateralFilter(lFlat, lDen, 5, 16.0, 16.0)
 
-                // (3) Edge-preserving denoise BEFORE tone stretching & sharpening (kills JPEG 4:2:0 blocks & grain)
-                val lDenoised = m()
-                org.opencv.imgproc.Imgproc.bilateralFilter(lFlat, lDenoised, 5, 18.0, 18.0)
+                // (3) Resolution- & local-sharpness-adaptive L-only unsharp (lifts softer/far edges cleanly)
+                val f = m(); lDen.convertTo(f, org.opencv.core.CvType.CV_32F)
+                val sigma = (0.0005 * side + 0.75).coerceIn(0.8, 2.2)
+                val blur = m(); org.opencv.imgproc.Imgproc.GaussianBlur(f, blur, org.opencv.core.Size(0.0, 0.0), sigma)
+                val detail = m(); org.opencv.core.Core.subtract(f, blur, detail)
+                val qw = max(16, w / 4); val qh = max(16, h / 4)
+                val absD = m(); org.opencv.core.Core.absdiff(f, blur, absD)
+                val enS = m(); org.opencv.imgproc.Imgproc.resize(absD, enS, org.opencv.core.Size(qw.toDouble(), qh.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_AREA)
+                org.opencv.imgproc.Imgproc.GaussianBlur(enS, enS, org.opencv.core.Size(0.0, 0.0), 10.0)
+                val en = m(); org.opencv.imgproc.Imgproc.resize(enS, en, org.opencv.core.Size(w.toDouble(), h.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_LINEAR)
+                val meanEn = org.opencv.core.Core.mean(en).`val`[0].coerceAtLeast(0.05)
+                val enSafe = m(); org.opencv.core.Core.max(en, org.opencv.core.Scalar(1e-3), enSafe)
+                val gain = m(); org.opencv.core.Core.divide(1.45 * meanEn, enSafe, gain)
+                org.opencv.core.Core.max(gain, org.opencv.core.Scalar(0.85), gain)
+                org.opencv.core.Core.min(gain, org.opencv.core.Scalar(1.65), gain)
+                val boost = m(); org.opencv.core.Core.multiply(detail, gain, boost)
+                val sharp = m(); org.opencv.core.Core.add(f, boost, sharp)
 
-                // (4) Document-adaptive histogram anchors (p02 ink, p92 paper) for uniform batch tone
-                val hist = m()
-                org.opencv.imgproc.Imgproc.calcHist(
-                    listOf(lDenoised),
-                    org.opencv.core.MatOfInt(0),
-                    org.opencv.core.Mat(),
-                    hist,
-                    org.opencv.core.MatOfInt(256),
-                    org.opencv.core.MatOfFloat(0f, 256f)
-                )
-                val hBuf = FloatArray(256)
-                hist.get(0, 0, hBuf)
-                val totalPx = (w.toLong() * h.toLong()).toDouble().coerceAtLeast(1.0)
-                var cum = 0.0
-                var inkP = 75.0
-                var paperP = 238.0
-                var gotInk = false
-                for (i in 0..255) {
-                    cum += hBuf[i] / totalPx
-                    if (!gotInk && cum >= 0.02) { inkP = i.toDouble(); gotInk = true }
-                    if (cum >= 0.92) { paperP = i.toDouble(); break }
-                }
+                // (4) Local ink-floor normalisation (equalizes faint top text & dark bottom text across the page)
+                val qs = m(); org.opencv.imgproc.Imgproc.resize(sharp, qs, org.opencv.core.Size(qw.toDouble(), qh.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_AREA)
+                val er = org.opencv.imgproc.Imgproc.getStructuringElement(org.opencv.imgproc.Imgproc.MORPH_RECT, org.opencv.core.Size(7.0, 7.0))
+                mats.add(er)
+                org.opencv.imgproc.Imgproc.erode(qs, qs, er)
+                org.opencv.imgproc.Imgproc.GaussianBlur(qs, qs, org.opencv.core.Size(0.0, 0.0), 25.0)
+                val mn = m(); org.opencv.imgproc.Imgproc.resize(qs, mn, org.opencv.core.Size(w.toDouble(), h.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_CUBIC)
+                org.opencv.core.Core.max(mn, org.opencv.core.Scalar(0.0), mn)
+                org.opencv.core.Core.min(mn, org.opencv.core.Scalar(80.0), mn)
+                val num = m(); org.opencv.core.Core.subtract(sharp, mn, num)
+                val whiteMat = org.opencv.core.Mat(h, w, org.opencv.core.CvType.CV_32F, org.opencv.core.Scalar(255.0)).also { mats.add(it) }
+                val den = m(); org.opencv.core.Core.subtract(whiteMat, mn, den)
+                org.opencv.core.Core.max(den, org.opencv.core.Scalar(1.0), den)
+                val norm = m(); org.opencv.core.Core.divide(num, den, norm, 255.0)
 
-                // Soft-knee adaptive curve: NO hard clip at 226 (protects thin Hindi matras & shirorekha!)
-                val blackKnee = (inkP - 18.0).coerceIn(35.0, if (isRemoveShadow) 110.0 else 120.0)
-                val softStart = (paperP - 28.0).coerceIn(202.0, 224.0)
-                val whiteKnee = (paperP - 4.0).coerceIn(234.0, 248.0)
-                val lutData = ByteArray(256)
-                for (i in 0..255) {
-                    val v = i.toDouble()
-                    val out = when {
-                        v >= whiteKnee -> 255.0
-                        v <= blackKnee -> {
-                            val t = (v / blackKnee).coerceIn(0.0, 1.0)
-                            t * t * 24.0
-                        }
-                        v >= softStart -> {
-                            val t = ((v - softStart) / (whiteKnee - softStart).coerceAtLeast(1.0)).coerceIn(0.0, 1.0)
-                            val baseAtSoft = 24.0 + ((softStart - blackKnee) / (whiteKnee - blackKnee).coerceAtLeast(1.0)) * (240.0 - 24.0)
-                            baseAtSoft + (1.0 - kotlin.math.cos(t * Math.PI * 0.5)) * (255.0 - baseAtSoft)
-                        }
-                        else -> {
-                            val t = ((v - blackKnee) / (whiteKnee - blackKnee).coerceAtLeast(1.0)).coerceIn(0.0, 1.0)
-                            24.0 + t * (240.0 - 24.0)
-                        }
-                    }
-                    lutData[i] = out.toInt().coerceIn(0, 255).toByte()
-                }
-                val lutMat = org.opencv.core.Mat(1, 256, org.opencv.core.CvType.CV_8U)
-                mats.add(lutMat)
-                lutMat.put(0, 0, lutData)
-                val lCurved = m()
-                org.opencv.core.Core.LUT(lDenoised, lutMat, lCurved)
+                // (5) Smoothstep tone curve (protects stroke thickness & delicate Hindi matras)
+                val lo = if (isRemoveShadow) 68.0 else 58.0
+                val hi = if (isRemoveShadow) 196.0 else 204.0
+                val t = m(); org.opencv.core.Core.subtract(norm, org.opencv.core.Scalar(lo), t)
+                org.opencv.core.Core.multiply(t, org.opencv.core.Scalar(1.0 / (hi - lo)), t)
+                org.opencv.core.Core.max(t, org.opencv.core.Scalar(0.0), t)
+                org.opencv.core.Core.min(t, org.opencv.core.Scalar(1.0), t)
+                val t2 = m(); org.opencv.core.Core.multiply(t, t, t2)
+                val sm = m(); org.opencv.core.Core.multiply(t, org.opencv.core.Scalar(-2.0), sm)
+                org.opencv.core.Core.add(sm, org.opencv.core.Scalar(3.0), sm)
+                org.opencv.core.Core.multiply(t2, sm, sm)
+                val lOut = m(); sm.convertTo(lOut, org.opencv.core.CvType.CV_8U, 255.0)
 
-                // (5) Pure white chroma neutralization ONLY on blank paper pixels (L >= 234)
-                val paperMask = m()
-                org.opencv.imgproc.Imgproc.threshold(lCurved, paperMask, 234.0, 255.0, org.opencv.imgproc.Imgproc.THRESH_BINARY)
-                aCh.setTo(org.opencv.core.Scalar(128.0), paperMask)
-                bCh.setTo(org.opencv.core.Scalar(128.0), paperMask)
+                // (6) Neutralize chroma cast ONLY on blank pure-white paper (L >= 242); keep real ink colours 100% intact
+                val paper = m(); org.opencv.imgproc.Imgproc.threshold(lOut, paper, 242.0, 255.0, org.opencv.imgproc.Imgproc.THRESH_BINARY)
+                aCh.setTo(org.opencv.core.Scalar(128.0), paper)
+                bCh.setTo(org.opencv.core.Scalar(128.0), paper)
 
-                // (6) Resolution-adaptive L-only Unsharp Mask (zero colour halos, gentle on blurred noise)
-                val sigma = (max(w, h) / 2800.0).coerceIn(0.8, 1.5)
-                val lBlur = m()
-                org.opencv.imgproc.Imgproc.GaussianBlur(lCurved, lBlur, org.opencv.core.Size(0.0, 0.0), sigma)
-                val lSharp = m()
-                val sharpAmt = if (isRemoveShadow) 1.24 else 1.32
-                org.opencv.core.Core.addWeighted(lCurved, sharpAmt, lBlur, 1.0 - sharpAmt, 0.0, lSharp)
-
-                val outLab = m()
-                org.opencv.core.Core.merge(listOf(lSharp, aCh, bCh), outLab)
-                val outRgb = m()
-                org.opencv.imgproc.Imgproc.cvtColor(outLab, outRgb, org.opencv.imgproc.Imgproc.COLOR_Lab2RGB)
-                val outRgba = m()
-                org.opencv.imgproc.Imgproc.cvtColor(outRgb, outRgba, org.opencv.imgproc.Imgproc.COLOR_RGB2RGBA)
+                val outLab = m(); org.opencv.core.Core.merge(listOf(lOut, aCh, bCh), outLab)
+                val outRgb = m(); org.opencv.imgproc.Imgproc.cvtColor(outLab, outRgb, org.opencv.imgproc.Imgproc.COLOR_Lab2RGB)
+                val outRgba = m(); org.opencv.imgproc.Imgproc.cvtColor(outRgb, outRgba, org.opencv.imgproc.Imgproc.COLOR_RGB2RGBA)
 
                 val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 org.opencv.android.Utils.matToBitmap(outRgba, result)

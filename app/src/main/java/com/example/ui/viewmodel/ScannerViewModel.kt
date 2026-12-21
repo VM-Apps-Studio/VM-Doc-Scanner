@@ -655,7 +655,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 val pageIds = items.map { UUID.randomUUID().toString() }
                 val sizes = ArrayList<Pair<Int, Int>>()
                 for ((index, item) in items.withIndex()) {
-                    val fullRes = ImageProcessor.decodeOriented(item.originalFile.absolutePath, 4096)
+                    val fullRes = ImageProcessor.decodeOriented(item.originalFile.absolutePath, 6144)
                         ?: item.previewBitmap
                     val warped = ImageProcessor.warpPerspective(fullRes, item.corners)
                     ImageProcessor.saveBitmapToFile(warped, baseFileFor(pageIds[index]), format = losslessFormat(), quality = 100)
