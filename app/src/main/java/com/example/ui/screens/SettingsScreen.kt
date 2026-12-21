@@ -465,7 +465,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "${I18n.get("app_version", lang)}: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                text = "${I18n.get("app_version", lang)}: ${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
