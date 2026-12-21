@@ -147,7 +147,12 @@ object ImageProcessor {
      * Makes a freshly captured / imported photo "upright" on disk: applies EXIF rotation, rewrites
      * the file without needing EXIF afterwards, and returns a bitmap limited to [previewEdge].
      */
-    suspend fun importPhoto(file: File, previewEdge: Int = 3200): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun importPhoto(file: File, previewEdge: Int = 3600): Bitmap? = withContext(Dispatchers.IO) {
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            android.util.Log.d("ScannerHD", "Original capture: ${bounds.outWidth}x${bounds.outHeight}")
+        } catch (_: Throwable) {}
         val upright = decodeOriented(file.absolutePath, 4096) ?: return@withContext null
         // Rewrite the file only when EXIF says it is rotated (an upright photo is kept untouched)
         val orient = try {
@@ -157,7 +162,7 @@ object ImageProcessor {
         } catch (e: Throwable) { android.media.ExifInterface.ORIENTATION_NORMAL }
         if (orient != android.media.ExifInterface.ORIENTATION_NORMAL && orient != android.media.ExifInterface.ORIENTATION_UNDEFINED) {
             try {
-                FileOutputStream(file).use { out -> upright.compress(Bitmap.CompressFormat.JPEG, 95, out) }
+                FileOutputStream(file).use { out -> upright.compress(Bitmap.CompressFormat.JPEG, 100, out) }
             } catch (e: Throwable) {
                 e.printStackTrace()
             }
@@ -246,7 +251,7 @@ object ImageProcessor {
         if (rawW > ow * 0.25 && rawH > oh * 0.25) {
             val cx = (sx[0] + sx[1] + sx[2] + sx[3]) * 0.25
             val cy = (sy[0] + sy[1] + sy[2] + sy[3]) * 0.25
-            val insetScale = 0.976 // trims ~1.2% per edge
+            val insetScale = 0.988 // trims ~1.2% per edge
             for (i in 0 until 4) {
                 sx[i] = cx + (sx[i] - cx) * insetScale
                 sy[i] = cy + (sy[i] - cy) * insetScale
@@ -293,8 +298,8 @@ object ImageProcessor {
                     val cx = (sx[0] + sx[1] + sx[2] + sx[3]) * 0.25
                     val cy = (sy[0] + sy[1] + sy[2] + sy[3]) * 0.25
                     for (i in 0 until 4) {
-                        sx[i] = cx + (sx[i] - cx) * 0.976
-                        sy[i] = cy + (sy[i] - cy) * 0.976
+                        sx[i] = cx + (sx[i] - cx) * 0.988
+                        sy[i] = cy + (sy[i] - cy) * 0.988
                     }
                 }
             }
@@ -1569,13 +1574,13 @@ object ImageProcessor {
                 val aCh = ch[1]
                 val bCh = ch[2]
 
-                // Estimate smooth paper illumination on a fast ~420px copy via elliptical MORPH_CLOSE + GaussianBlur
-                val scale = min(1.0, 420.0 / max(w, h))
-                val sw = max(24, (w * scale).toInt())
-                val sh = max(24, (h * scale).toInt())
+                // (1) Higher-res illumination map (~720 px) via elliptical MORPH_CLOSE + GaussianBlur
+                val scale = min(1.0, 720.0 / max(w, h))
+                val sw = max(32, (w * scale).toInt())
+                val sh = max(32, (h * scale).toInt())
                 val lSmall = m()
                 org.opencv.imgproc.Imgproc.resize(lCh, lSmall, org.opencv.core.Size(sw.toDouble(), sh.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_AREA)
-                val kSize = if (isRemoveShadow) 27.0 else 23.0
+                val kSize = if (isRemoveShadow) 35.0 else 29.0
                 val kElem = org.opencv.imgproc.Imgproc.getStructuringElement(
                     org.opencv.imgproc.Imgproc.MORPH_ELLIPSE,
                     org.opencv.core.Size(kSize, kSize)
@@ -1583,32 +1588,64 @@ object ImageProcessor {
                 mats.add(kElem)
                 val bgSmall = m()
                 org.opencv.imgproc.Imgproc.morphologyEx(lSmall, bgSmall, org.opencv.imgproc.Imgproc.MORPH_CLOSE, kElem)
-                org.opencv.imgproc.Imgproc.GaussianBlur(bgSmall, bgSmall, org.opencv.core.Size(15.0, 15.0), 0.0)
+                org.opencv.imgproc.Imgproc.GaussianBlur(bgSmall, bgSmall, org.opencv.core.Size(19.0, 19.0), 0.0)
                 val bgFull = m()
                 org.opencv.imgproc.Imgproc.resize(bgSmall, bgFull, org.opencv.core.Size(w.toDouble(), h.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_LINEAR)
 
-                // Flatten illumination: L_flat = clamp(L / max(B_L, 40) * 255)
+                // (2) Flatten illumination: L_flat = clamp(L / max(B_L, 40) * 255)
                 val bgSafe = m()
                 org.opencv.core.Core.max(bgFull, org.opencv.core.Scalar(40.0), bgSafe)
                 val lFlat = m()
                 org.opencv.core.Core.divide(lCh, bgSafe, lFlat, 255.0)
 
-                // Soft-knee S-curve LUT for uniform HD text & clean white paper (zero blotching)
+                // (3) Edge-preserving denoise BEFORE tone stretching & sharpening (kills JPEG 4:2:0 blocks & grain)
+                val lDenoised = m()
+                org.opencv.imgproc.Imgproc.bilateralFilter(lFlat, lDenoised, 5, 18.0, 18.0)
+
+                // (4) Document-adaptive histogram anchors (p02 ink, p92 paper) for uniform batch tone
+                val hist = m()
+                org.opencv.imgproc.Imgproc.calcHist(
+                    listOf(lDenoised),
+                    org.opencv.core.MatOfInt(0),
+                    org.opencv.core.Mat(),
+                    hist,
+                    org.opencv.core.MatOfInt(256),
+                    org.opencv.core.MatOfFloat(0f, 256f)
+                )
+                val hBuf = FloatArray(256)
+                hist.get(0, 0, hBuf)
+                val totalPx = (w.toLong() * h.toLong()).toDouble().coerceAtLeast(1.0)
+                var cum = 0.0
+                var inkP = 75.0
+                var paperP = 238.0
+                var gotInk = false
+                for (i in 0..255) {
+                    cum += hBuf[i] / totalPx
+                    if (!gotInk && cum >= 0.02) { inkP = i.toDouble(); gotInk = true }
+                    if (cum >= 0.92) { paperP = i.toDouble(); break }
+                }
+
+                // Soft-knee adaptive curve: NO hard clip at 226 (protects thin Hindi matras & shirorekha!)
+                val blackKnee = (inkP - 18.0).coerceIn(35.0, if (isRemoveShadow) 110.0 else 120.0)
+                val softStart = (paperP - 28.0).coerceIn(202.0, 224.0)
+                val whiteKnee = (paperP - 4.0).coerceIn(234.0, 248.0)
                 val lutData = ByteArray(256)
-                val blackKnee = if (isRemoveShadow) 95.0 else 108.0
-                val whiteKnee = if (isRemoveShadow) 232.0 else 226.0
                 for (i in 0..255) {
                     val v = i.toDouble()
                     val out = when {
                         v >= whiteKnee -> 255.0
                         v <= blackKnee -> {
                             val t = (v / blackKnee).coerceIn(0.0, 1.0)
-                            t * t * 38.0
+                            t * t * 24.0
+                        }
+                        v >= softStart -> {
+                            val t = ((v - softStart) / (whiteKnee - softStart).coerceAtLeast(1.0)).coerceIn(0.0, 1.0)
+                            val baseAtSoft = 24.0 + ((softStart - blackKnee) / (whiteKnee - blackKnee).coerceAtLeast(1.0)) * (240.0 - 24.0)
+                            baseAtSoft + (1.0 - kotlin.math.cos(t * Math.PI * 0.5)) * (255.0 - baseAtSoft)
                         }
                         else -> {
-                            val t = ((v - blackKnee) / (whiteKnee - blackKnee)).coerceIn(0.0, 1.0)
-                            // Gentle smooth blend from dark ink (38) to crisp paper (255)
-                            38.0 + (t * t * (3.0 - 2.0 * t) * 0.35 + t * 0.65) * (255.0 - 38.0)
+                            val t = ((v - blackKnee) / (whiteKnee - blackKnee).coerceAtLeast(1.0)).coerceIn(0.0, 1.0)
+                            24.0 + t * (240.0 - 24.0)
                         }
                     }
                     lutData[i] = out.toInt().coerceIn(0, 255).toByte()
@@ -1617,20 +1654,20 @@ object ImageProcessor {
                 mats.add(lutMat)
                 lutMat.put(0, 0, lutData)
                 val lCurved = m()
-                org.opencv.core.Core.LUT(lFlat, lutMat, lCurved)
+                org.opencv.core.Core.LUT(lDenoised, lutMat, lCurved)
 
-                // Pure white paper chroma neutralization ONLY where L_flat >= whiteKnee
-                // All coloured ink, stamps, and dark text stay mathematically 100% faithful!
+                // (5) Pure white chroma neutralization ONLY on blank paper pixels (L >= 234)
                 val paperMask = m()
-                org.opencv.imgproc.Imgproc.threshold(lFlat, paperMask, whiteKnee - 2.0, 255.0, org.opencv.imgproc.Imgproc.THRESH_BINARY)
+                org.opencv.imgproc.Imgproc.threshold(lCurved, paperMask, 234.0, 255.0, org.opencv.imgproc.Imgproc.THRESH_BINARY)
                 aCh.setTo(org.opencv.core.Scalar(128.0), paperMask)
                 bCh.setTo(org.opencv.core.Scalar(128.0), paperMask)
 
-                // Fast native L-only Unsharp Mask (zero colour fringes)
+                // (6) Resolution-adaptive L-only Unsharp Mask (zero colour halos, gentle on blurred noise)
+                val sigma = (max(w, h) / 2800.0).coerceIn(0.8, 1.5)
                 val lBlur = m()
-                org.opencv.imgproc.Imgproc.GaussianBlur(lCurved, lBlur, org.opencv.core.Size(0.0, 0.0), 1.1)
+                org.opencv.imgproc.Imgproc.GaussianBlur(lCurved, lBlur, org.opencv.core.Size(0.0, 0.0), sigma)
                 val lSharp = m()
-                val sharpAmt = if (isRemoveShadow) 1.32 else 1.42
+                val sharpAmt = if (isRemoveShadow) 1.24 else 1.32
                 org.opencv.core.Core.addWeighted(lCurved, sharpAmt, lBlur, 1.0 - sharpAmt, 0.0, lSharp)
 
                 val outLab = m()

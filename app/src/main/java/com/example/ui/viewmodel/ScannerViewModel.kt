@@ -252,7 +252,18 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Untouched (cropped, unfiltered) copy of a page, used so filters never stack on filters. */
-    fun baseFileFor(pageId: String): File = File(context.filesDir, "base_${pageId}.jpg")
+    fun baseFileFor(pageId: String): File {
+        val lossless = File(context.filesDir, "base_${pageId}.webp")
+        val legacyJpg = File(context.filesDir, "base_${pageId}.jpg")
+        return if (!lossless.exists() && legacyJpg.exists()) legacyJpg else lossless
+    }
+
+    private fun losslessFormat(): Bitmap.CompressFormat =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            Bitmap.CompressFormat.WEBP_LOSSLESS
+        } else {
+            Bitmap.CompressFormat.PNG
+        }
 
     /** Re-renders every other page of a document from its untouched copy with [filter]. */
     fun applyFilterToOtherPages(documentId: String, exceptPageId: String, filter: FilterType) {
@@ -562,7 +573,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 val thumbFile = File(context.filesDir, "thumb_${pageId}.jpg")
 
                 ImageProcessor.saveBitmapToFile(bitmap, origFile)
-                if (baseBitmap != null) ImageProcessor.saveBitmapToFile(baseBitmap, baseFileFor(pageId), quality = 95)
+                if (baseBitmap != null) ImageProcessor.saveBitmapToFile(baseBitmap, baseFileFor(pageId), format = losslessFormat(), quality = 100)
                 val thumbBmp = Bitmap.createScaledBitmap(
                     bitmap,
                     300,
@@ -647,7 +658,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     val fullRes = ImageProcessor.decodeOriented(item.originalFile.absolutePath, 4096)
                         ?: item.previewBitmap
                     val warped = ImageProcessor.warpPerspective(fullRes, item.corners)
-                    ImageProcessor.saveBitmapToFile(warped, baseFileFor(pageIds[index]), quality = 95)
+                    ImageProcessor.saveBitmapToFile(warped, baseFileFor(pageIds[index]), format = losslessFormat(), quality = 100)
                     sizes.add(Pair(warped.width, warped.height))
                     warped.recycle()
                     if (fullRes !== item.previewBitmap) fullRes.recycle()
@@ -686,7 +697,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     val warped = if (tw != loaded.width || th != loaded.height) {
                         val s = Bitmap.createScaledBitmap(loaded, tw, th, true)
                         if (s !== loaded) loaded.recycle()
-                        ImageProcessor.saveBitmapToFile(s, baseFileFor(pageId), quality = 95)
+                        ImageProcessor.saveBitmapToFile(s, baseFileFor(pageId), format = losslessFormat(), quality = 100)
                         s
                     } else loaded
                     val filtered = ImageProcessor.applyFiltersAndEdits(warped, item.filter, EditParameters())
