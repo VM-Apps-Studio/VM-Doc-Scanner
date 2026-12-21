@@ -1662,7 +1662,9 @@ object ImageProcessor {
 
         // CamScanner-style crisp text: sharpen every filter except the pure black & white ones
         if (filter != FilterType.ORIGINAL && filter != FilterType.DOCUMENT_BW && filter != FilterType.BW2) {
-            sharpenLuma(out, w, h, amount = 1.15f, radius = (max(w, h) / 1200).coerceIn(1, 3))
+            // Two-stage HD text sharpening (v5.4.0): fine stroke crispness + local clarity
+            sharpenLuma(out, w, h, amount = 0.85f, radius = 1)
+            sharpenLuma(out, w, h, amount = 0.65f, radius = (max(w, h) / 1000).coerceIn(2, 4))
         }
 
         val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -1690,8 +1692,9 @@ object ImageProcessor {
             for (x in 0 until w) {
                 val b = bg[y * w + x]
                 val bl = luma((b shr 16) and 0xFF, (b shr 8) and 0xFF, b and 0xFF).coerceAtLeast(40)
-                if (bl >= 204) continue
-                val thr = (6f + 14f * (255f / bl - 1f)).toInt().coerceIn(6, 40)
+                // v5.4.0: only denoise genuinely dark/grainy regions so thin text & Hindi matras stay razor-sharp
+                if (bl >= 165) continue
+                val thr = (4f + 10f * (255f / bl - 1f)).toInt().coerceIn(4, 16)
                 val centre = lums[1][x]
                 var sr = 0; var sg = 0; var sb = 0; var cnt = 0
                 for (dy in 0..2) {

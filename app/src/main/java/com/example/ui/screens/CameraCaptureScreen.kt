@@ -255,7 +255,7 @@ fun CameraCaptureScreen(
                 }
             )
             // short white flash = photo taken
-            if (shutterFlash) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.35f)))
+            // Zero-flash silent capture (v5.4.0): translucent fill inside polygon replaces full-screen flash
         }
 
         // Bottom Controls Overlay (OKEN style: gallery | shutter | last photo with count)

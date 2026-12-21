@@ -477,7 +477,7 @@ fun CameraPreview(
                                                 val cy = (target.tlY + target.trY + target.brY + target.blY) / 4f
                                                 val pt = pv.meteringPointFactory.createPoint(ox + cx * fwF * sc, oy + cy * fhF * sc)
                                                 val fut = ctrl.startFocusAndMetering(
-                                                    FocusMeteringAction.Builder(pt, FocusMeteringAction.FLAG_AF).setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS).build()
+                                                    FocusMeteringAction.Builder(pt, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE).setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS).build()
                                                 )
                                                 fut.addListener({
                                                     val okFocus = try { fut.get().isFocusSuccessful } catch (e: Exception) { false }
@@ -627,8 +627,10 @@ fun CameraPreview(
                     close()
                 }
                 val oc = when (outlineLevel) { 0 -> Color(0xFFEF4444); 1 -> Color(0xFFF59E0B); else -> Color(0xFF10B981) }
-                drawPath(path, oc.copy(alpha = 0.05f))
-                drawPath(path, oc, style = Stroke(width = 3.dp.toPx()))
+                // CamScanner / Adobe Scan style: translucent tint smoothly fills the locked page as steadiness grows
+                val fillAlpha = (0.08f + 0.22f * steadyProgress).coerceIn(0.08f, 0.30f)
+                drawPath(path, oc.copy(alpha = fillAlpha))
+                drawPath(path, oc.copy(alpha = 0.95f), style = Stroke(width = 3.dp.toPx()))
                 pts.forEach { p ->
                     drawCircle(oc, radius = 7.dp.toPx(), center = p)
                     drawCircle(Color.White, radius = 3.dp.toPx(), center = p)
