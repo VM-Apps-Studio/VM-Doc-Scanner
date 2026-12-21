@@ -356,7 +356,7 @@ fun CameraCaptureScreen(
                     modifier = Modifier.width(110.dp),
                     contentAlignment = Alignment.CenterEnd
                 ) {
-                    val last = batchItems.lastOrNull()
+                    val last = batchItems.firstOrNull()
                     if (last != null) {
                         Box(
                             modifier = Modifier

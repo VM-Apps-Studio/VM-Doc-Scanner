@@ -348,18 +348,21 @@ fun CameraPreview(
                                     // -2 EV, every 0.45 s: a white page always crossed that, so the picture pumped
                                     // dark/bright ("ghabraya hua") and the photo itself was taken under-exposed.
                                     // Now: only a really shiny page (10 %), at most -1 EV, ~1 s of evidence, slow steps.
-                                    glareHigh = if (clip > 0.10f) glareHigh + 1 else 0
-                                    glareLow = if (clip < 0.03f) glareLow + 1 else 0
+                                    // v5.5.0 Document-Aware Exposure: white paper fools phone AE into under-exposing (-1 EV grey).
+                                    // Keep paper bright & clean at the sensor (0 to +0.7 EV) and only step down for heavy real glare.
+                                    val dimPage = ok && clarity[1] in 1f..165f && clip < 0.04f
+                                    glareHigh = if (clip > 0.14f) glareHigh + 1 else 0
+                                    glareLow = if (dimPage) glareLow + 1 else 0
                                     if (now - lastExposureStep >= 900L) {
                                         val cam = cameraRefAtomic.get()
                                         val es = cam?.cameraInfo?.exposureState
                                         if (cam != null && es != null && es.isExposureCompensationSupported) {
                                             val idx = es.exposureCompensationIndex
                                             val stepEv = es.exposureCompensationStep.toFloat().takeIf { it > 0f } ?: 0.5f
-                                            val minIdx = maxOf(es.exposureCompensationRange.lower, -(1f / stepEv).toInt())
+                                            val maxIdx = minOf(es.exposureCompensationRange.upper, (0.7f / stepEv).toInt().coerceAtLeast(1))
                                             val next = when {
-                                                glareHigh >= 8 && idx > minIdx -> idx - 1
-                                                glareLow >= 8 && idx < 0 -> idx + 1
+                                                glareHigh >= 8 && idx > 0 -> idx - 1
+                                                glareLow >= 5 && idx < maxIdx -> idx + 1
                                                 else -> idx
                                             }
                                             if (next != idx) {

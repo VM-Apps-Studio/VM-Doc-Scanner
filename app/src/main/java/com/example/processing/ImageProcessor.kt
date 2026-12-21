@@ -1549,7 +1549,7 @@ object ImageProcessor {
                 // 1) Divide out fine paper illumination map (removes fold & lamp shadows cleanly).
                 // 2) Neutralize ONLY near-white paper cast (m > 180, dev < 16).
                 // 3) Preserve ORIGINAL ink hue & saturation 100% faithfully (no artificial colour boost).
-                val lut = levelsLut(28, 232)
+                val lut = levelsLut(18, 240)
                 for (i in 0 until n) {
                     val c = px[i]; val b = bg[i]
                     var r = lut[norm((c shr 16) and 0xFF, (b shr 16) and 0xFF)]
@@ -1662,9 +1662,8 @@ object ImageProcessor {
 
         // CamScanner-style crisp text: sharpen every filter except the pure black & white ones
         if (filter != FilterType.ORIGINAL && filter != FilterType.DOCUMENT_BW && filter != FilterType.BW2) {
-            // Two-stage HD text sharpening (v5.4.0): fine stroke crispness + local clarity
-            sharpenLuma(out, w, h, amount = 0.85f, radius = 1)
-            sharpenLuma(out, w, h, amount = 0.65f, radius = (max(w, h) / 1000).coerceIn(2, 4))
+            // Balanced crisp sharpening (v5.5.0): razor-sharp text without JPEG blotching or halos
+            sharpenLuma(out, w, h, amount = 0.72f, radius = 1)
         }
 
         val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -1842,8 +1841,8 @@ object ImageProcessor {
         }
 
         // Smooth bilinear stretch using ONE shared luminance multiplier (preserves exact RGB hue!)
-        val whitePt = 236f
-        val gamma = 1.38
+        val whitePt = 242f
+        val gamma = 1.18
         for (y in 0 until h) {
             val fy = ((y + 0.5f) * gy / h - 0.5f).coerceIn(0f, (gy - 1).toFloat())
             val y0 = fy.toInt()
@@ -1873,7 +1872,7 @@ object ImageProcessor {
                     px[row + x] = pack(255, 255, 255)
                     continue
                 }
-                val lo = (localD - 18f).coerceIn(0f, 160f)
+                val lo = (localD - 28f).coerceIn(0f, 150f)
                 val t = ((lum - lo) / (whitePt - lo).coerceAtLeast(30f)).coerceIn(0f, 1f)
                 val targetLum = Math.pow(t.toDouble(), gamma).toFloat() * 255f
                 if (lum < 1f) {

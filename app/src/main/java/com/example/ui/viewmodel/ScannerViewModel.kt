@@ -353,7 +353,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 autoCropSuccess = success,
                 filter = FilterType.MAGIC_COLOR
             )
-            batchItems.value = batchItems.value + newItem
+            batchItems.value = listOf(newItem) + batchItems.value
         }
     }
 
