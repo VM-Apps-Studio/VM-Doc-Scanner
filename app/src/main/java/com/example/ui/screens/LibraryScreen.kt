@@ -263,22 +263,33 @@ fun LibraryScreen(
                             showSearch = !showSearch
                             if (!showSearch) viewModel.searchQuery.value = ""
                         }) { Icon(Icons.Default.Search, contentDescription = I18n.get("search_hint", lang)) }
-                        IconButton(
-                            onClick = {
-                                askName(I18n.get("create_folder", lang), "") { name ->
-                                    coroutineScope.launch { viewModel.repository.createFolder(name) }
-                                }
-                            },
-                            modifier = Modifier.testTag("new_folder_btn")
-                        ) { Icon(Icons.Default.CreateNewFolder, contentDescription = I18n.get("create_folder", lang)) }
                         Box {
-                            IconButton(onClick = { sortMenuOpen = true }) { Icon(Icons.Default.Sort, contentDescription = I18n.get("sort", lang)) }
+                            IconButton(onClick = { overflowOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = null) }
                             TonalDropdownMenu(
-                                expanded = sortMenuOpen,
-                                onDismissRequest = { sortMenuOpen = false },
+                                expanded = overflowOpen,
+                                onDismissRequest = { overflowOpen = false },
                                 alignEnd = true,
-                                width = 228.dp
+                                width = 244.dp
                             ) {
+                                TonalDropdownMenuItem(
+                                    text = I18n.get("create_folder", lang),
+                                    icon = Icons.Default.CreateNewFolder,
+                                    onClick = {
+                                        overflowOpen = false
+                                        askName(I18n.get("create_folder", lang), "") { name ->
+                                            coroutineScope.launch { viewModel.repository.createFolder(name) }
+                                        }
+                                    }
+                                )
+                                TonalDropdownMenuItem(
+                                    text = I18n.get("change_view", lang),
+                                    icon = if (isGrid) Icons.Default.ViewList else Icons.Default.GridView,
+                                    onClick = { overflowOpen = false; viewModel.setLibraryGridView(!isGrid) }
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                )
                                 listOf(
                                     Triple(SortOption.DATE, I18n.get("sort_date", lang), Icons.Default.Schedule),
                                     Triple(SortOption.NAME, I18n.get("sort_name", lang), Icons.Default.SortByAlpha),
@@ -288,25 +299,13 @@ fun LibraryScreen(
                                         text = label,
                                         icon = ic,
                                         selected = sortOption == opt,
-                                        onClick = { viewModel.sortOption.value = opt; sortMenuOpen = false }
+                                        onClick = { viewModel.sortOption.value = opt; overflowOpen = false }
                                     )
                                 }
-                            }
-                        }
-                        IconButton(onClick = { viewModel.setLibraryGridView(!isGrid) }, modifier = Modifier.testTag("view_toggle_btn")) {
-                            Icon(
-                                if (isGrid) Icons.Default.ViewList else Icons.Default.GridView,
-                                contentDescription = I18n.get("change_view", lang)
-                            )
-                        }
-                        Box {
-                            IconButton(onClick = { overflowOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = null) }
-                            TonalDropdownMenu(
-                                expanded = overflowOpen,
-                                onDismissRequest = { overflowOpen = false },
-                                alignEnd = true,
-                                width = 236.dp
-                            ) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                )
                                 TonalDropdownMenuItem(
                                     text = I18n.get("select_docs", lang),
                                     icon = Icons.Default.CheckCircleOutline,
