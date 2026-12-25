@@ -258,6 +258,23 @@ fun CameraCaptureScreen(
             // Zero-flash silent capture (v5.4.0): translucent fill inside polygon replaces full-screen flash
         }
 
+        if (!autoCapture) {
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFFF59E0B).copy(alpha = 0.92f),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 128.dp)
+            ) {
+                Text(
+                    if (lang == com.example.i18n.Language.HI) "मैनुअल मोड: शटर दबाएँ और कोने एडजस्ट करें" else "Manual mode: tap shutter to freeze & crop",
+                    color = Color.Black,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
+        }
         // Bottom Controls Overlay (OKEN style: gallery | shutter | last photo with count)
         Column(
             modifier = Modifier

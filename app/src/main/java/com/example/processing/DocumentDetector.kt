@@ -279,6 +279,28 @@ object DocumentDetector {
             quadsFromContours(csSat, fa, out)
             csSat.forEach { it.release() }
 
+            // (1c) Low-saturation paper silhouette (catches gray/brown/cream/crumpled paper on colorful cloth/desk)
+            val lowSat = m(); Imgproc.threshold(sat, lowSat, 48.0, 255.0, Imgproc.THRESH_BINARY_INV)
+            val lsOpen = m(); Imgproc.morphologyEx(lowSat, lsOpen, Imgproc.MORPH_OPEN, k5)
+            val lsClose = m(); Imgproc.morphologyEx(lsOpen, lsClose, Imgproc.MORPH_CLOSE, k19)
+            val csLs = ArrayList<MatOfPoint>(); val hierLs = m()
+            Imgproc.findContours(lsClose, csLs, hierLs, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+            quadsFromContours(csLs, fa, out)
+            // For serrated/crumpled edges where approxPolyDP misses 4 corners, add largest contour's minAreaRect
+            val bestLs = csLs.maxByOrNull { Imgproc.contourArea(it) }
+            if (bestLs != null) {
+                val lsArea = Imgproc.contourArea(bestLs)
+                if (lsArea in (fa * 0.12)..(fa * 0.88)) {
+                    val pts2f = MatOfPoint2f(*bestLs.toArray())
+                    val rect = Imgproc.minAreaRect(pts2f)
+                    val box = Array(4) { Point() }
+                    rect.points(box)
+                    out.add(order(FloatArray(8) { i -> if (i % 2 == 0) box[i / 2].x.toFloat() else box[i / 2].y.toFloat() }))
+                    pts2f.release()
+                }
+            }
+            csLs.forEach { it.release() }
+
             // (2) Outer-page silhouette (hole-filling MORPH_CLOSE fills corner passport photos, logos & stamps)
             val mask = m(); Imgproc.threshold(blur, mask, 0.0, 255.0, Imgproc.THRESH_BINARY + Imgproc.THRESH_OTSU)
             val inv = m(); Core.bitwise_not(mask, inv)

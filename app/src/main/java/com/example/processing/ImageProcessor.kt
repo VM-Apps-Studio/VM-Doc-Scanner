@@ -1596,6 +1596,9 @@ object ImageProcessor {
                 val detail = m(); org.opencv.core.Core.subtract(f, blur, detail)
                 val qSc = min(1.0, 256.0 / side); val qw = max(16, (w * qSc).toInt()); val qh = max(16, (h * qSc).toInt())
                 val absD = m(); org.opencv.core.Core.absdiff(f, blur, absD)
+                // Noise threshold gate: sharpen real ink strokes (> 3.5) and ignore crumpled/recycled paper grain
+                val gate = m(); org.opencv.imgproc.Imgproc.threshold(absD, gate, 3.5, 1.0, org.opencv.imgproc.Imgproc.THRESH_BINARY)
+                org.opencv.core.Core.multiply(detail, gate, detail)
                 val enS = m(); org.opencv.imgproc.Imgproc.resize(absD, enS, org.opencv.core.Size(qw.toDouble(), qh.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_AREA)
                 org.opencv.imgproc.Imgproc.GaussianBlur(enS, enS, org.opencv.core.Size(0.0, 0.0), 3.0)
                 val en = m(); org.opencv.imgproc.Imgproc.resize(enS, en, org.opencv.core.Size(w.toDouble(), h.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_LINEAR)
