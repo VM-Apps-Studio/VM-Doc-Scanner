@@ -89,6 +89,15 @@ fun PageViewerScreen(viewModel: ScannerViewModel, modifier: Modifier = Modifier)
                     TextButton(
                         onClick = {
                             val p = pages.getOrNull(pagerState.currentPage) ?: return@TextButton
+                            viewModel.openReCropForPage(p)
+                        }
+                    ) {
+                        Icon(Icons.Default.Crop, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(" " + I18n.get("crop", lang), color = MaterialTheme.colorScheme.primary)
+                    }
+                    TextButton(
+                        onClick = {
+                            val p = pages.getOrNull(pagerState.currentPage) ?: return@TextButton
                             viewModel.activeEditingPage.value = p
                             viewModel.navigateTo(Screen.PageEditor)
                         },

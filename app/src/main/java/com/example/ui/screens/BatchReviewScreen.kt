@@ -257,8 +257,28 @@ fun BatchReviewScreen(
                     BatchAction(Icons.Default.RotateLeft, I18n.get("rotate_left", lang)) {
                         currentItem?.let { viewModel.rotateBatchItemLeft(it) }
                     }
-                    BatchAction(Icons.Default.Crop, I18n.get("crop", lang)) {
-                        currentItem?.let { viewModel.editBatchItemCorners(it) }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                            .clickable { currentItem?.let { viewModel.editBatchItemCorners(it) } }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Crop,
+                            contentDescription = I18n.get("crop", lang),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            I18n.get("crop", lang),
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
                     }
                     BatchAction(Icons.Default.Delete, I18n.get("delete", lang)) {
                         currentItem?.let { viewModel.removeBatchItem(it.id) }
