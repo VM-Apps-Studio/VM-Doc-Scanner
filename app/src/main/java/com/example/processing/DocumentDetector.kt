@@ -238,48 +238,50 @@ object DocumentDetector {
             val gray = m(); Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
             val blur = m(); Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
 
-            // Illumination-invariant normalization (CamScanner style):
-            // 1) CLAHE flattens harsh shadows and bright lamp glare locally.
-            // 2) Divide by wide Gaussian background removes lighting gradients across the desk.
-            val claheMat = m()
-            val clahe = Imgproc.createCLAHE(2.0, Size(8.0, 8.0))
-            clahe.apply(blur, claheMat)
-
+            // Fast illumination-normalized pass (runs on every frame)
             val bg = m()
             Imgproc.GaussianBlur(blur, bg, Size(31.0, 31.0), 0.0)
             val normGray = m()
             Core.divide(blur, bg, normGray, 200.0)
             Imgproc.GaussianBlur(normGray, normGray, Size(5.0, 5.0), 0.0)
 
+            val k5 = kernel(5); val k9 = kernel(9); val k19 = kernel(19)
+            val passInputs = ArrayList<Triple<Mat, Double, Double>>()
+            passInputs.add(Triple(normGray, 35.0, 105.0))
+            // Conditional CLAHE: run only on dark / low-contrast scenes for snappy live speed
+            if (scene.median < 110) {
+                val claheMat = m()
+                val clahe = Imgproc.createCLAHE(2.0, Size(8.0, 8.0))
+                clahe.apply(blur, claheMat)
+                val medClamped = scene.median.toDouble().coerceIn(75.0, 175.0)
+                passInputs.add(Triple(claheMat, max(32.0, medClamped * 0.36), max(88.0, medClamped * 0.90)))
+            }
+
+            // (1) Outer luminance Canny passes (kept separate from saturation so internal photos cannot cut corners)
+            for ((srcMat, lo, hi) in passInputs) {
+                val e1 = m(); Imgproc.Canny(srcMat, e1, lo, hi)
+                val closed = m(); Imgproc.morphologyEx(e1, closed, Imgproc.MORPH_CLOSE, k5)
+                val cs = ArrayList<MatOfPoint>(); val hier = m()
+                Imgproc.findContours(closed, cs, hier, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+                quadsFromContours(cs, fa, out)
+                cs.forEach { it.release() }
+            }
+
+            // (1b) Separate saturation pass strictly for solid colored cards (e.g. PAN / ID card)
             val rgb = m(); Imgproc.cvtColor(rgba, rgb, Imgproc.COLOR_RGBA2RGB)
             val hsv = m(); Imgproc.cvtColor(rgb, hsv, Imgproc.COLOR_RGB2HSV)
             val sat = m(); Core.extractChannel(hsv, sat, 1)
             Imgproc.GaussianBlur(sat, sat, Size(5.0, 5.0), 0.0)
-            val eSat = m(); Imgproc.Canny(sat, eSat, 35.0, 100.0)
+            val eSat = m(); Imgproc.Canny(sat, eSat, 40.0, 115.0)
+            val satClosed = m(); Imgproc.morphologyEx(eSat, satClosed, Imgproc.MORPH_CLOSE, k5)
+            val csSat = ArrayList<MatOfPoint>(); val hierSat = m()
+            Imgproc.findContours(satClosed, csSat, hierSat, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+            quadsFromContours(csSat, fa, out)
+            csSat.forEach { it.release() }
 
-            // (1) Stabilized Canny on illumination-normalized + CLAHE images
-            // Fixed clamped threshold bands prevent sudden light changes from shifting edge maps.
-            val medClamped = scene.median.toDouble().coerceIn(75.0, 175.0)
-            val passInputs = listOf(
-                Triple(claheMat, max(32.0, medClamped * 0.36), max(88.0, medClamped * 0.90)),
-                Triple(normGray, 35.0, 105.0)
-            )
-            for ((srcMat, lo, hi) in passInputs) {
-                val e1 = m(); Imgproc.Canny(srcMat, e1, lo, hi)
-                val e = m(); Core.bitwise_or(e1, eSat, e)
-                for (kk in intArrayOf(3, 7)) {
-                    val closed = m(); Imgproc.morphologyEx(e, closed, Imgproc.MORPH_CLOSE, kernel(kk))
-                    val cs = ArrayList<MatOfPoint>(); val hier = m()
-                    Imgproc.findContours(closed, cs, hier, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
-                    quadsFromContours(cs, fa, out)
-                    cs.forEach { it.release() }
-                }
-            }
-
-            // (2) bright region (white paper on darker / coloured surface) and its inverse
+            // (2) Outer-page silhouette (hole-filling MORPH_CLOSE fills corner passport photos, logos & stamps)
             val mask = m(); Imgproc.threshold(blur, mask, 0.0, 255.0, Imgproc.THRESH_BINARY + Imgproc.THRESH_OTSU)
             val inv = m(); Core.bitwise_not(mask, inv)
-            val k5 = kernel(5); val k9 = kernel(9)
             for (mk in listOf(mask, inv)) {
                 val opened = m(); Imgproc.morphologyEx(mk, opened, Imgproc.MORPH_OPEN, k5)
                 val closed = m(); Imgproc.morphologyEx(opened, closed, Imgproc.MORPH_CLOSE, k9)
@@ -288,6 +290,13 @@ object DocumentDetector {
                 quadsFromContours(cs, fa, out)
                 cs.forEach { it.release() }
             }
+            // Extra heavy close on the bright white-paper silhouette so corner photos never carve out a chunk
+            val paperOpened = m(); Imgproc.morphologyEx(mask, paperOpened, Imgproc.MORPH_OPEN, k5)
+            val paperFilled = m(); Imgproc.morphologyEx(paperOpened, paperFilled, Imgproc.MORPH_CLOSE, k19)
+            val csPaper = ArrayList<MatOfPoint>(); val hierPaper = m()
+            Imgproc.findContours(paperFilled, csPaper, hierPaper, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+            quadsFromContours(csPaper, fa, out)
+            csPaper.forEach { it.release() }
 
             // (3) local adaptive threshold (uneven light, shadow across the page)
             val ad = m()
@@ -432,9 +441,39 @@ object DocumentDetector {
             val c = (((inL - og[nOut / 2]) + 0.6f * (os[nOut / 2] - inSat)) / 45f).coerceIn(-1f, 1f)
             if (c >= 0f) c else c * 2f
         }
+        // Per-side outer-boundary check (NO parallel-angle penalty, so tilted perspective trapezoids stay accurate!):
+        // If a side has bright white paper on the outside or cuts across a high-saturation photo sitting on white paper,
+        // it is likely an internal edge (e.g. the bottom edge of a corner passport photo) rather than the page border.
+        var internalPenalty = 0f
+        if (nOut >= 10) {
+            for (s in 0 until 4) {
+                val ax = xs[s]; val ay = ys[s]
+                val tx = xs[(s + 1) % 4] - ax; val ty = ys[(s + 1) % 4] - ay
+                var oL = 0f; var oS = 0f; var iL = 0f; var iS = 0f; var cntO = 0; var cntI = 0
+                var k = 3
+                while (k <= 21) {
+                    val f = k / 24f
+                    val iiOut = idx(ax + tx * f + nxs[s] * (off * 2.5f), ay + ty * f + nys[s] * (off * 2.5f), w, h)
+                    if (iiOut >= 0) { oL += sc.g[iiOut]; oS += sc.s[iiOut]; cntO++ }
+                    val iiIn = idx(ax + tx * f - nxs[s] * (off * 2.5f), ay + ty * f - nys[s] * (off * 2.5f), w, h)
+                    if (iiIn >= 0) { iL += sc.g[iiIn]; iS += sc.s[iiIn]; cntI++ }
+                    k += 3
+                }
+                if (cntO >= 4 && cntI >= 4) {
+                    val avgOutL = oL / cntO; val avgOutS = oS / cntO
+                    val avgInL = iL / cntI; val avgInS = iS / cntI
+                    val paperContinuesOut = avgOutL >= inL - 10f && avgOutS < 28f && avgInL >= inL - 35f
+                    val photoBorderInside = avgOutS >= 34f && avgInL >= 135f && avgInS < 28f
+                    if (paperContinuesOut || photoBorderInside) {
+                        internalPenalty += 0.12f
+                    }
+                }
+            }
+            internalPenalty = internalPenalty.coerceAtMost(0.30f)
+        }
         val size = if (area in 0.25f..0.92f) 1f else 0.7f
         val bright = ((inL - 80f) / 80f).coerceIn(0f, 1f)   // gentle prior; glare must not win over edges
-        var total = (0.42f * edge + 0.22f * contrast + 0.08f * uni + 0.22f * shape + 0.06f * bright) * size
+        var total = (0.42f * edge + 0.22f * contrast + 0.08f * uni + 0.22f * shape + 0.06f * bright) * size - internalPenalty
         var touching = 0
         for (i in 0 until 4) {
             if (xs[i] < 0.01f * w || xs[i] > 0.99f * w || ys[i] < 0.01f * h || ys[i] > 0.99f * h) touching++

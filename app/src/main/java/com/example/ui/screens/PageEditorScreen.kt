@@ -30,6 +30,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -77,6 +79,8 @@ fun PageEditorScreen(
     var rotationDeg by remember { mutableStateOf(0) }
 
     var isHoldingCompare by remember { mutableStateOf(false) }
+    var previewScale by remember { mutableStateOf(1f) }
+    var previewOffset by remember { mutableStateOf(Offset.Zero) }
     var activeTab by remember { mutableStateOf(0) } // 0: Filters, 1: Adjust, 2: Transform, 3: Tools
 
     // History stack (at least 30 steps)
@@ -112,6 +116,8 @@ fun PageEditorScreen(
 
     // Load initial page bitmap or working bitmap from crop
     LaunchedEffect(activePage?.id, activePage?.cropCornersJson, viewModel.editorWorkingBitmap) {
+        previewScale = 1f
+        previewOffset = Offset.Zero
         val page = activePage
         if (page != null && page.originalImagePath.isNotBlank()) {
             // Edit from the untouched cropped copy, so a new filter never stacks on the old one
@@ -723,7 +729,8 @@ fun PageEditorScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(4.dp),
+                        .padding(4.dp)
+                        .clipToBounds(),
                     contentAlignment = Alignment.Center
                 ) {
                     // Picture rectangle on screen for the current canvas size
@@ -736,8 +743,14 @@ fun PageEditorScreen(
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(sigActive) {
-                                // Tap a signature to select it (the top-most one under the finger)
+                            .graphicsLayer {
+                                scaleX = previewScale
+                                scaleY = previewScale
+                                translationX = previewOffset.x
+                                translationY = previewOffset.y
+                            }
+                            .pointerInput(sigActive, brushActive) {
+                                // Tap a signature to select it; otherwise double-tap to zoom 1x <-> 2.5x
                                 if (sigActive) detectTapGestures { pos ->
                                     val b = displayState.value ?: return@detectTapGestures
                                     val r = fit(size.width.toFloat(), size.height.toFloat(), b)
@@ -749,7 +762,16 @@ fun PageEditorScreen(
                                         val st = r[1] + l.top * r[3]
                                         if (pos.x in sl..(sl + sw) && pos.y in st..(st + sh)) { selSig = k; break }
                                     }
-                                }
+                                } else if (!brushActive) detectTapGestures(
+                                    onDoubleTap = {
+                                        if (previewScale > 1.05f) {
+                                            previewScale = 1f
+                                            previewOffset = Offset.Zero
+                                        } else {
+                                            previewScale = 2.5f
+                                        }
+                                    }
+                                )
                             }
                             .pointerInput(brushActive, sigActive) {
                                 if (brushActive) {
@@ -793,6 +815,21 @@ fun PageEditorScreen(
                                             left = (cx - newW / 2f + pan.x / r[2]).coerceIn(-newW / 2f, 1f - newW / 2f),
                                             top = (cy - hFrac / 2f + pan.y / r[3]).coerceIn(-hFrac / 2f, 1f - hFrac / 2f)
                                         )
+                                    }
+                                } else {
+                                    detectTransformGestures { _, pan, zoom, _ ->
+                                        val nextScale = (previewScale * zoom).coerceIn(1f, 5f)
+                                        previewScale = nextScale
+                                        if (nextScale <= 1.01f) {
+                                            previewOffset = Offset.Zero
+                                        } else {
+                                            val maxX = size.width * (nextScale - 1f) / 2f
+                                            val maxY = size.height * (nextScale - 1f) / 2f
+                                            previewOffset = Offset(
+                                                (previewOffset.x + pan.x).coerceIn(-maxX, maxX),
+                                                (previewOffset.y + pan.y).coerceIn(-maxY, maxY)
+                                            )
+                                        }
                                     }
                                 }
                             }

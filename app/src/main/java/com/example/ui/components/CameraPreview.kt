@@ -401,7 +401,7 @@ fun CameraPreview(
                                                     pendingQuad = found
                                                     pendingCount = 1
                                                 }
-                                                val needed = if (gyroNow >= 0.25f) 2 else 3
+                                                val needed = if (gyroNow >= 0.20f) 1 else 2
                                                 if (pendingCount >= needed && conf >= 0.54f) {
                                                     pendingQuad = null
                                                     pendingCount = 0
@@ -426,9 +426,9 @@ fun CameraPreview(
                                                     // User is moving/tilting phone: smooth responsive follow
                                                     when {
                                                         dist < 0.005f -> prev
-                                                        dist < 0.02f -> blendCorners(prev, found, 0.24f)
-                                                        dist < 0.07f -> blendCorners(prev, found, 0.42f)
-                                                        else -> blendCorners(prev, found, 0.62f)
+                                                        dist < 0.02f -> blendCorners(prev, found, 0.38f)
+                                                        dist < 0.07f -> blendCorners(prev, found, 0.58f)
+                                                        else -> blendCorners(prev, found, 0.78f)
                                                     }
                                                 }
                                             }

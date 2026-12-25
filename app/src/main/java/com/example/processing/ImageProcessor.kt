@@ -1607,7 +1607,7 @@ object ImageProcessor {
                 val boost = m(); org.opencv.core.Core.multiply(detail, gain, boost)
                 val sharp = m(); org.opencv.core.Core.add(f, boost, sharp)
 
-                // (4) Local ink-floor normalisation (equalizes faint top text & dark bottom text across the page)
+                // (4) Milder local ink-floor normalisation (preserves faint dot-matrix bank text near bold logos)
                 val iSc = min(1.0, 320.0 / side); val iw = max(16, (w * iSc).toInt()); val ih = max(16, (h * iSc).toInt())
                 val qs = m(); org.opencv.imgproc.Imgproc.resize(sharp, qs, org.opencv.core.Size(iw.toDouble(), ih.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_AREA)
                 val er = org.opencv.imgproc.Imgproc.getStructuringElement(org.opencv.imgproc.Imgproc.MORPH_RECT, org.opencv.core.Size(5.0, 5.0))
@@ -1616,29 +1616,58 @@ object ImageProcessor {
                 org.opencv.imgproc.Imgproc.GaussianBlur(qs, qs, org.opencv.core.Size(0.0, 0.0), 8.0)
                 val mn = m(); org.opencv.imgproc.Imgproc.resize(qs, mn, org.opencv.core.Size(w.toDouble(), h.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_CUBIC)
                 org.opencv.core.Core.max(mn, org.opencv.core.Scalar(0.0), mn)
-                org.opencv.core.Core.min(mn, org.opencv.core.Scalar(80.0), mn)
+                org.opencv.core.Core.min(mn, org.opencv.core.Scalar(42.0), mn)
                 val num = m(); org.opencv.core.Core.subtract(sharp, mn, num)
                 val den = m(); mn.convertTo(den, -1, -1.0, 255.0)
                 org.opencv.core.Core.max(den, org.opencv.core.Scalar(1.0), den)
                 val norm = m(); org.opencv.core.Core.divide(num, den, norm, 255.0)
 
-                // (5) Smoothstep tone curve (protects stroke thickness & delicate Hindi matras)
-                val lo = if (isRemoveShadow) 68.0 else 58.0
-                val hi = if (isRemoveShadow) 196.0 else 204.0
+                // (5) Faint-text-safe levels + gentle gamma (keeps Account No., IFSC, dot-matrix ink clearly legible)
+                val lo = if (isRemoveShadow) 46.0 else 36.0
+                val hi = if (isRemoveShadow) 224.0 else 234.0
                 val t = m(); org.opencv.core.Core.subtract(norm, org.opencv.core.Scalar(lo), t)
                 org.opencv.core.Core.multiply(t, org.opencv.core.Scalar(1.0 / (hi - lo)), t)
                 org.opencv.core.Core.max(t, org.opencv.core.Scalar(0.0), t)
                 org.opencv.core.Core.min(t, org.opencv.core.Scalar(1.0), t)
-                val t2 = m(); org.opencv.core.Core.multiply(t, t, t2)
-                val sm = m(); org.opencv.core.Core.multiply(t, org.opencv.core.Scalar(-2.0), sm)
-                org.opencv.core.Core.add(sm, org.opencv.core.Scalar(3.0), sm)
-                org.opencv.core.Core.multiply(t2, sm, sm)
-                val lOut = m(); sm.convertTo(lOut, org.opencv.core.CvType.CV_8U, 255.0)
+                val lText = m(); org.opencv.core.Core.pow(t, 1.20, lText)
+                org.opencv.core.Core.multiply(lText, org.opencv.core.Scalar(255.0), lText)
 
-                // (6) Neutralize chroma cast ONLY on blank pure-white paper (L >= 242); keep real ink colours 100% intact
-                val paper = m(); org.opencv.imgproc.Imgproc.threshold(lOut, paper, 242.0, 255.0, org.opencv.imgproc.Imgproc.THRESH_BINARY)
-                aCh.setTo(org.opencv.core.Scalar(128.0), paper)
-                bCh.setTo(org.opencv.core.Scalar(128.0), paper)
+                // (6) Graphical/Photo-region protection mask via CIE Lab chroma (protects faces, ID photos & stamps)
+                val aSmall = m(); org.opencv.imgproc.Imgproc.resize(aCh, aSmall, org.opencv.core.Size(iw.toDouble(), ih.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_AREA)
+                val bSmall = m(); org.opencv.imgproc.Imgproc.resize(bCh, bSmall, org.opencv.core.Size(iw.toDouble(), ih.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_AREA)
+                val aF = m(); aSmall.convertTo(aF, org.opencv.core.CvType.CV_32F, 1.0, -128.0)
+                val bF = m(); bSmall.convertTo(bF, org.opencv.core.CvType.CV_32F, 1.0, -128.0)
+                val chroma = m(); org.opencv.core.Core.magnitude(aF, bF, chroma)
+                val photoBin = m(); org.opencv.imgproc.Imgproc.threshold(chroma, photoBin, 10.5, 255.0, org.opencv.imgproc.Imgproc.THRESH_BINARY)
+                val pk = org.opencv.imgproc.Imgproc.getStructuringElement(org.opencv.imgproc.Imgproc.MORPH_ELLIPSE, org.opencv.core.Size(9.0, 9.0))
+                mats.add(pk)
+                org.opencv.imgproc.Imgproc.dilate(photoBin, photoBin, pk)
+                val photoBlur = m(); org.opencv.imgproc.Imgproc.GaussianBlur(photoBin, photoBlur, org.opencv.core.Size(0.0, 0.0), 6.0)
+                val photoMaskS = m(); photoBlur.convertTo(photoMaskS, org.opencv.core.CvType.CV_32F, 1.0 / 255.0)
+                val photoMask = m(); org.opencv.imgproc.Imgproc.resize(photoMaskS, photoMask, org.opencv.core.Size(w.toDouble(), h.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_LINEAR)
+                org.opencv.core.Core.max(photoMask, org.opencv.core.Scalar(0.0), photoMask)
+                org.opencv.core.Core.min(photoMask, org.opencv.core.Scalar(1.0), photoMask)
+
+                // (7) Gentle natural photo path (light shadow lift only, zero face blowout or crushed shadows)
+                val lChF = m(); lCh.convertTo(lChF, org.opencv.core.CvType.CV_32F)
+                val lFlatF = m(); lFlat.convertTo(lFlatF, org.opencv.core.CvType.CV_32F)
+                val lPhoto = m(); org.opencv.core.Core.addWeighted(lChF, 0.72, lFlatF, 0.28, 0.0, lPhoto)
+
+                // (8) Smoothly blend text path + photo path
+                val invMask = m(); photoMask.convertTo(invMask, -1, -1.0, 1.0)
+                val textPart = m(); org.opencv.core.Core.multiply(lText, invMask, textPart)
+                val photoPart = m(); org.opencv.core.Core.multiply(lPhoto, photoMask, photoPart)
+                val lBlended = m(); org.opencv.core.Core.add(textPart, photoPart, lBlended)
+                val lOut = m(); lBlended.convertTo(lOut, org.opencv.core.CvType.CV_8U)
+
+                // (9) Neutralize chroma cast ONLY on blank pure-white paper OUTSIDE photo/stamp regions
+                val paper = m(); org.opencv.imgproc.Imgproc.threshold(lOut, paper, 246.0, 255.0, org.opencv.imgproc.Imgproc.THRESH_BINARY)
+                val notPhotoS = m(); org.opencv.imgproc.Imgproc.threshold(photoMaskS, notPhotoS, 0.15, 255.0, org.opencv.imgproc.Imgproc.THRESH_BINARY_INV)
+                val notPhoto8 = m(); notPhotoS.convertTo(notPhoto8, org.opencv.core.CvType.CV_8U)
+                val notPhoto = m(); org.opencv.imgproc.Imgproc.resize(notPhoto8, notPhoto, org.opencv.core.Size(w.toDouble(), h.toDouble()), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_NEAREST)
+                val paperClean = m(); org.opencv.core.Core.bitwise_and(paper, notPhoto, paperClean)
+                aCh.setTo(org.opencv.core.Scalar(128.0), paperClean)
+                bCh.setTo(org.opencv.core.Scalar(128.0), paperClean)
 
                 val outLab = m(); org.opencv.core.Core.merge(listOf(lOut, aCh, bCh), outLab)
                 val outRgb = m(); org.opencv.imgproc.Imgproc.cvtColor(outLab, outRgb, org.opencv.imgproc.Imgproc.COLOR_Lab2RGB)
