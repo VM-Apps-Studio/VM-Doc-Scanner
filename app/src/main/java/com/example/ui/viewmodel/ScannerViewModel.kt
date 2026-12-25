@@ -398,7 +398,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
             else -> null
         }
         if (chosen == null) return Pair(CornerPoints.defaultFull(), false)
-        val refined = ImageProcessor.refineQuadToEdges(bitmap, chosen)
+        val refined = if (hint != null && chosen === hint) chosen else ImageProcessor.refineQuadToEdges(bitmap, chosen)
         val chosenArea = quadArea(chosen)
         val refinedArea = quadArea(refined)
         val (chosenScore, refinedScore) = withContext(Dispatchers.Default) {

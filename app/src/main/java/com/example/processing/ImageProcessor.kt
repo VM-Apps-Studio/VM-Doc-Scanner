@@ -251,7 +251,7 @@ object ImageProcessor {
         if (rawW > ow * 0.25 && rawH > oh * 0.25) {
             val cx = (sx[0] + sx[1] + sx[2] + sx[3]) * 0.25
             val cy = (sy[0] + sy[1] + sy[2] + sy[3]) * 0.25
-            val insetScale = 0.992 // trims ~1.2% per edge
+            val insetScale = 1.0 // exact boundary: never shave top/edge text lines
             for (i in 0 until 4) {
                 sx[i] = cx + (sx[i] - cx) * insetScale
                 sy[i] = cy + (sy[i] - cy) * insetScale
@@ -298,8 +298,8 @@ object ImageProcessor {
                     val cx = (sx[0] + sx[1] + sx[2] + sx[3]) * 0.25
                     val cy = (sy[0] + sy[1] + sy[2] + sy[3]) * 0.25
                     for (i in 0 until 4) {
-                        sx[i] = cx + (sx[i] - cx) * 0.992
-                        sy[i] = cy + (sy[i] - cy) * 0.992
+                        sx[i] = cx + (sx[i] - cx) * 1.0
+                        sy[i] = cy + (sy[i] - cy) * 1.0
                     }
                 }
             }
@@ -1623,13 +1623,13 @@ object ImageProcessor {
                 val norm = m(); org.opencv.core.Core.divide(num, den, norm, 255.0)
 
                 // (5) Faint-text-safe levels + gentle gamma (keeps Account No., IFSC, dot-matrix ink clearly legible)
-                val lo = if (isRemoveShadow) 46.0 else 36.0
-                val hi = if (isRemoveShadow) 224.0 else 234.0
+                val lo = if (isRemoveShadow) 48.0 else 40.0
+                val hi = if (isRemoveShadow) 218.0 else 226.0
                 val t = m(); org.opencv.core.Core.subtract(norm, org.opencv.core.Scalar(lo), t)
                 org.opencv.core.Core.multiply(t, org.opencv.core.Scalar(1.0 / (hi - lo)), t)
                 org.opencv.core.Core.max(t, org.opencv.core.Scalar(0.0), t)
                 org.opencv.core.Core.min(t, org.opencv.core.Scalar(1.0), t)
-                val lText = m(); org.opencv.core.Core.pow(t, 1.20, lText)
+                val lText = m(); org.opencv.core.Core.pow(t, 1.38, lText)
                 org.opencv.core.Core.multiply(lText, org.opencv.core.Scalar(255.0), lText)
 
                 // (6) Graphical/Photo-region protection mask via CIE Lab chroma (protects faces, ID photos & stamps)
