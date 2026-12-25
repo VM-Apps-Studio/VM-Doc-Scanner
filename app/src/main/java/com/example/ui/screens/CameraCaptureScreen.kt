@@ -90,7 +90,7 @@ fun CameraCaptureScreen(
                         // Fix orientation (EXIF) before the page is shown anywhere
                         val bmp = ImageProcessor.importPhoto(file)
                         isCapturing = false
-                        if (bmp != null) viewModel.addCapturedImage(file, bmp, hint)
+                        if (bmp != null) viewModel.addCapturedImage(file, bmp, hint, openCornerEditorAfter = !autoCapture)
                     }
                 }
 
@@ -196,12 +196,12 @@ fun CameraCaptureScreen(
                 Surface(
                     onClick = { autoCapture = !autoCapture },
                     shape = CircleShape,
-                    color = if (autoCapture) Color(0xFF10B981) else Color.Black.copy(alpha = 0.5f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+                    color = if (autoCapture) Color(0xFF10B981) else Color(0xFFF59E0B),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
                     modifier = Modifier.testTag("auto_capture_toggle")
                 ) {
                     Text(
-                        "AUTO",
+                        if (autoCapture) "AUTO" else "MANUAL",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelMedium,

@@ -347,7 +347,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
      * [liveHint] = the green boundary the camera showed when the photo was taken (same 4:3 frame,
      * normalised). It is the crop; the full-resolution detector only refines it when it agrees.
      */
-    fun addCapturedImage(imageFile: File, bitmap: Bitmap, liveHint: CornerPoints? = null) {
+    fun addCapturedImage(imageFile: File, bitmap: Bitmap, liveHint: CornerPoints? = null, openCornerEditorAfter: Boolean = false) {
         viewModelScope.launch {
             val (corners, success) = if (isAutoCropEnabled.value) {
                 pickBestCorners(bitmap, liveHint)
@@ -364,6 +364,9 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 filter = FilterType.MAGIC_COLOR
             )
             batchItems.value = listOf(newItem) + batchItems.value
+            if (openCornerEditorAfter) {
+                editBatchItemCorners(newItem)
+            }
         }
     }
 
